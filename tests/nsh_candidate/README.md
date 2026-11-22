@@ -37,11 +37,81 @@ python3.12 -B tests/nsh_candidate/oracle_check.py
 
 导入 nsh/base 的 Input 会触发 `statusBar` 拒绝告警；已定位为显式 `{}` 生效，不是环境变量/SDK 缺失。不为消除告警扩大能力。模块里的 Rust 代码本身是受信任宿主代码，**不因空 capabilities 自动受文件沙箱约束**，故固定输入与输出目录都在 Rust 限定。
 
+## K091 macOS / iOS 模拟器切片复现
+
+证据、限制与 BLOCKED 见 [K091_APPLE](../../adr/evidence/K091_APPLE.md)。只算 macOS 桌面（ad hoc 包）与 iOS 模拟器；不算 iOS 真机、iPad 或其他端。需要 macOS、Xcode（含 iOS 模拟器运行时）、rustup stable、Python 3.12；不需要开发者账号。先完成上一节到 `cargo test` 为止的准备步骤，再从 xeek 根运行：
+
+```sh
+export PATH=/opt/homebrew/opt/rustup/bin:$PATH RUSTUP_TOOLCHAIN=stable-aarch64-apple-darwin
+export CARGO_TARGET_DIR="$HOME/nsh-k090/target"
+NSH="$HOME/nsh-k090/target/debug/nsh"   # 在 $HOME/nsh-k090 内 cargo build --locked -p nsh-cli；须为 nsh 0.6.1 (2f51d86)
+
+# macOS AppKit 开发宿主跑 6 项 TSX 用例，再核对副本
+"$NSH" test "$PWD/tests/nsh_candidate" --target macos
+python3.12 -B tests/nsh_candidate/oracle_check.py -v
+
+# iOS 模拟器开发宿主（先启动一个模拟器）
+xcrun simctl boot <模拟器 UDID>; open -a Simulator   # xcrun simctl list devices 查 UDID
+"$NSH" test "$PWD/tests/nsh_candidate" --target ios
+python3.12 -B tests/nsh_candidate/oracle_check.py -v
+
+# 打包后人工走流程（release runner，ad hoc 签名）
+"$NSH" package "$PWD/tests/nsh_candidate" --target macos --out "$HOME/k091-apple-out/macos"
+open "$HOME/k091-apple-out/macos/keex 合成实验.app"
+"$NSH" package "$PWD/tests/nsh_candidate" --target ios-simulator --out "$HOME/k091-apple-out/ios-sim" --run
+```
+
+注意：
+
+- 在 `$HOME/nsh-k090` 内运行任何 `rustup`/`cargo` 前先设置 `RUSTUP_TOOLCHAIN`。上游 `rust-toolchain.toml` 是滚动 `stable` 加 iOS/Android 目标，不设置会让 rustup 自动升级全局 stable 并安装这些目标；iOS 构建确实需要 `aarch64-apple-ios-sim`，安装前应先得到确认。
+- iOS 首次构建会在 `$HOME/nsh-k090/target` 新增大量产物；本次曾因磁盘写满报 `No space left on device`，清理该目录的中间产物后通过。
+- `--target ios` 不接受 `open` 的 `width`/`height`；`Vault.test.tsx`、`Scale.test.tsx` 仅在错误码为 `ERR_NSH_TEST_UNSUPPORTED` 时退回设备全屏。
+- 搜索框与字段编辑框关闭了 `autoCapitalize`/`autoCorrect`：iOS 默认会把 `synthetic-nsh-edit` 改写成别的词，oracle 会以 `edit missing` 失败。
+- 口令见 `tests/fixtures/kdbx` 的 manifest（公开合成值）：基础 `keex-synthetic-V41-VAULT`，规模样本 `keex-synthetic-M41-SCALE-<1000|10000>-SMALL`。人工流程每做完一个样本的“保存新副本”都会更新对应 receipt，三份都保存后再跑 oracle；重跑前删除 `rust/target/outputs`。
+- 模拟器与 Mac 共用文件系统，所以模拟器里的“另存新副本”直接写进本仓库的 `rust/target/outputs`。真机没有这个路径，不能据此认为真机可保存。
+- `NSH_APP_DIR` 指向外部资源目录时，打包出的 macOS runner 会加载该目录的界面与 capabilities 而不是包内资源（已实测生效）；不要把这个包当作已封闭的发行宿主。
+
+## K091 Android 模拟器切片复现
+
+证据与限制见 [K091_ANDROID](../../adr/evidence/K091_ANDROID.md)。只覆盖 x86_64 模拟器（API 35），不计真机。
+
+需要 Android SDK（build-tools、`platforms;android-35`、NDK、emulator、一个 x86_64 系统镜像）、JDK 和 libclang。NDK r27 不带 libclang，bindgen 要靠 `LIBCLANG_PATH` 找到一份。磁盘至少留 60 GiB；AVD 数据分区要 12 GiB 以上，否则开发宿主 APK 装不进去。
+
+```sh
+export ANDROID_HOME="$HOME/Android/Sdk"
+export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+export CARGO_TARGET_DIR="$HOME/nsh-k090/target"
+export LIBCLANG_PATH=<含 libclang.so 的目录>
+emulator -avd <AVD 名> -no-window -no-audio -gpu swiftshader_indirect &
+adb wait-for-device
+
+# 6 项 TSX 测试，真实触摸与按键事件
+"$HOME/nsh-k090/target/debug/nsh" test "$PWD/tests/nsh_candidate" --target android
+
+# 另存副本在开发宿主的私有目录，拉回后交给 oracle
+mkdir -p /tmp/keex-android-out
+for f in $(adb shell run-as com.longbridge.nsh.host find cache/nsh-test -type f | tr -d '\r'); do
+  adb exec-out run-as com.longbridge.nsh.host cat "$f" > "/tmp/keex-android-out/$(basename "$f")"
+done
+KEEX_NSH_OUTPUTS=/tmp/keex-android-out python3.12 -B tests/nsh_candidate/oracle_check.py
+
+# 打包并安装（调试密钥签名，不是发行包）；APK 写到当前目录的 .nsh/out，用完删除，不要入库
+"$HOME/nsh-k090/target/debug/nsh" package "$PWD/tests/nsh_candidate" --target android --abi x86_64 --run
+rm -rf .nsh
+```
+
+打包 APK 不可调试，副本在 `files/nsh/dev.keex.nshcandidate/outputs/`，只能在 `userdebug` 模拟器上用 `adb root` 拉回。
+
+
 ## K092 独立准备（前置未满足）
 
 同一目录级 `nsh test --trace` 现含 Lifecycle.test.tsx，注入 inactive/background/wake、条件变量屏障、组件销毁，以及私有 MemoryClipboard 的受控时钟/所有权实验。完整命令和结果见 [K092](../../adr/evidence/K092.md)；测试视口不代表原生布局。
 
 保存完整原始 trace 后运行 `~/.local/bin/python3.12 -B tests/nsh_candidate/security_check.py --trace <日志路径>`。Rust 私有哨兵不得出现；公开 TSX 输入负控制必须出现以证明检测有效。**masked Input 的原始 trace 会包含输入值，尚未解决，不能用于真实主密码。** audit pass 不等于 TSX 安全输入通过。未修改 NSH 上游，不承诺 JS 字符串擦除或系统剪贴板保证。
+
+## K092 Android 实验宿主
+
+`android_host/` 是实验，不是生产宿主：`KeexActivity.java` 加 `FLAG_SECURE`、加载前传空 grants、进入最近任务时发 `keex.revoke`；清单不声明权限并关闭备份；`build.py` 把 `nsh package` 的产物重新装包（debug 签名）；`probe.py` 在模拟器上逐个系统事件核对是否撤权。命令、对照结果和限制见 [K092_ANDROID](../../adr/evidence/K092_ANDROID.md)。
 
 ## 固定输入与许可证复现
 
