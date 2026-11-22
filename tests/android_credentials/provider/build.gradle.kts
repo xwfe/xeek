@@ -29,3 +29,7 @@ android {
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     exclude("**/ProbeActivity.kt")
 }
+
+dependencies {
+    implementation("androidx.credentials:credentials:1.3.0")
+}

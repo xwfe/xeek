@@ -286,7 +286,11 @@ mod tests {
     fn web_matches_the_whole_https_host_only() {
         assert_eq!(titles(Caller::Web { host: "login.example.com" }), ["web"]);
         assert_eq!(titles(Caller::Web { host: "alt.example.com" }), ["alternate"]);
-        for host in ["example.com", "evil.login.example.com", "evil.example", "plain.example.com", "port.example.com", "empty.example.com", "dev.keex.client"] {
+        let rejected = [
+            "example.com", "evil.login.example.com", "evil.example", "plain.example.com", "port.example.com", "empty.example.com",
+            "dev.keex.client", "login.example.com:443", "login.example.com/", "user@login.example.com",
+        ];
+        for host in rejected {
             assert!(titles(Caller::Web { host }).is_empty(), "{host}");
         }
     }

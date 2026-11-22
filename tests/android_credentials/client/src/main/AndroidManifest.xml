@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 浏览器替网页向凭据管理器报来源要用的权限。它是普通权限，任何 App 都能拿到，所以提供方不能只凭它采信来源。 -->
+    <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_SET_ORIGIN" />
     <application android:allowBackup="false" android:label="K007 登录页">
         <activity android:name=".LoginActivity" android:exported="true">
             <intent-filter>
@@ -7,5 +9,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".CredentialLoginActivity" android:exported="true" />
     </application>
 </manifest>

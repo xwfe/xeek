@@ -7,13 +7,6 @@ import android.content.pm.PackageManager
 import android.text.InputType
 import android.view.View
 import android.view.autofill.AutofillId
-import java.security.MessageDigest
-
-/** 来源只取系统给的事实：包名、签名证书，以及可信浏览器报的网页地址。 */
-sealed interface Caller {
-    data class App(val packageName: String, val certificate: String) : Caller
-    data class Web(val host: String) : Caller
-}
 
 class FillTarget(val caller: Caller, val username: AutofillId?, val password: AutofillId) {
     val ids get() = listOfNotNull(username, password).toTypedArray()
@@ -60,16 +53,11 @@ private fun visit(node: ViewNode, depth: Int, inherited: String?, found: Fields)
     for (index in 0 until node.childCount) visit(node.getChildAt(index), depth + 1, origin, found)
 }
 
-/** 当前签名证书的 SHA-256。多签名者的包不处理。 */
-private fun certificate(packages: PackageManager, name: String): String? {
-    val signing = try {
-        packages.getPackageInfo(name, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo
-    } catch (_: PackageManager.NameNotFoundException) {
-        null
-    }
-    if (signing == null || signing.hasMultipleSigners()) return null
-    val current = signing.signingCertificateHistory.last().toByteArray()
-    return MessageDigest.getInstance("SHA-256").digest(current).joinToString("") { "%02x".format(it) }
+/** 被填充 App 的签名证书。系统不让看的包（没有启动入口）返回 null。 */
+private fun certificate(packages: PackageManager, name: String): String? = try {
+    packages.getPackageInfo(name, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo?.let(::fingerprint)
+} catch (_: PackageManager.NameNotFoundException) {
+    null
 }
 
 /**
@@ -86,9 +74,8 @@ fun fillTarget(context: Context, structure: AssistStructure): FillTarget? {
     val packageName = structure.activityComponent.packageName
     val certificate = certificate(context.packageManager, packageName) ?: return null
     val origin = found.origins.single()
-    val caller = if (origin != null && "$packageName:$certificate" in BuildConfig.TRUSTED_BROWSERS.split(',')) {
-        if (!origin.startsWith("https://")) return null
-        Caller.Web(origin.removePrefix("https://").lowercase())
+    val caller = if (origin != null && "$packageName:$certificate" in trustedBrowsers) {
+        webCaller(origin) ?: return null
     } else {
         Caller.App(packageName, certificate)
     }

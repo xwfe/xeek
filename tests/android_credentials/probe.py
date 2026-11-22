@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""K007 模拟器实测：把 build.py 的四个 debug 包装进模拟器，经系统自动填充界面走一遍并核对结果。
+"""K007 模拟器实测：把 build.py 的四个 debug 包装进模拟器，经系统自动填充界面和系统凭据管理器界面各走一遍并核对结果。
 
-只对 adb 里唯一的模拟器运行；会把系统的自动填充服务改成本实验，结束时改回去。
+只对 adb 里唯一的模拟器运行；会把系统的自动填充服务和凭据提供服务改成本实验，结束时改回去。
 需要 PATH 里有 adb、apksigner、keytool。结果只代表这台模拟器和 debug 包。
 """
 import hashlib, pathlib, re, subprocess, sys, time, zipfile
@@ -11,11 +11,17 @@ from build import PASSWORD
 HERE = pathlib.Path(__file__).resolve().parent
 PROVIDER = "dev.keex.k007"
 SERVICE = f"{PROVIDER}/.KeexAutofillService"
+CREDENTIAL_SERVICE = f"{PROVIDER}/{PROVIDER}.KeexCredentialService"
+# 临时改掉、结束时改回的系统设置
+SETTINGS = {"autofill_service": SERVICE, "credential_service": CREDENTIAL_SERVICE, "credential_service_primary": CREDENTIAL_SERVICE}
 APP, BROWSER, EVIL = (f"{PROVIDER}.{name}" for name in ("client", "browser", "evil"))
 SECRETS = ["app-synthetic-pw", "web-synthetic-pw", "web-synthetic-pw-2", "deleted-pw"]
 UNLOCK = "解锁 keex"
 APP_LOGIN = "合成 App 登录\napp-user"
 WEB_LOGINS = {"合成网站登录\nweb-user", "第二个网站账号\nweb-user-2"}
+SIGN_IN = "凭据登录"
+NO_CREDENTIAL = "失败：TYPE_NO_CREDENTIAL"
+CANCELED = "失败：TYPE_USER_CANCELED"
 NODE = re.compile(r'text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"')
 
 
@@ -228,6 +234,135 @@ def killed_process_is_locked():
     return "填充进程被杀后只有“解锁 keex”"
 
 
+def back():
+    adb("shell", "input", "keyevent", "BACK")
+
+
+def sign_in(package, origin=None):
+    """重开凭据登录页并点“凭据登录”，返回系统选择界面或登录页结果行出现后的全部文字。"""
+    adb("shell", "am", "force-stop", package)
+    extra = ["--es", "origin", origin] if origin else []
+    adb("shell", "am", "start", "-W", "-n", f"{package}/dev.keex.k007.client.CredentialLoginActivity", *extra)
+    wait(lambda nodes: SIGN_IN in nodes)
+    tap(SIGN_IN)
+    return wait(lambda nodes: "keex" in nodes or any(text.startswith(("结果：", "失败：")) for text in nodes))
+
+
+def outcome():
+    """登录页的结果行。"""
+    nodes = wait(lambda nodes: any(text.startswith(("结果：", "失败：")) for text in nodes))
+    return next(text for text in nodes if text.startswith(("结果：", "失败：")))
+
+
+def credential_locked_offers_unlock_only():
+    lock()
+    nodes = sign_in(APP)
+    assert UNLOCK in nodes and "app-user" not in nodes, sorted(nodes)
+    return "系统选择界面里只有“解锁 keex”"
+
+
+def credential_cancelled_unlock_returns_nothing():
+    tap(UNLOCK)
+    wait(lambda nodes: "主密码" in nodes)
+    back()
+    wait(lambda nodes: UNLOCK in nodes and "主密码" not in nodes)
+    back()
+    assert outcome() == CANCELED, outcome()
+    return "退出解锁界面回到系统选择界面，再退出后登录页收到“用户取消”，没有凭据"
+
+
+def credential_wrong_then_right_master_password():
+    sign_in(APP)
+    tap(UNLOCK)
+    type_master_password("wrong-password")
+    wait(lambda nodes: "解锁失败" in nodes, 120)
+    tap("主密码")
+    type_master_password(PASSWORD)
+    nodes = wait(lambda nodes: "app-user" in nodes, 120)
+    assert "合成 App 登录" in nodes and not any(text.startswith("结果：") for text in nodes), sorted(nodes)
+    return "错的报“解锁失败”，对的回到系统选择界面并给出 1 个候选"
+
+
+def credential_candidates_carry_no_password():
+    nodes = screen()
+    assert "app-user" in nodes
+    seen = "\n".join(nodes) + adb("logcat", "-d")
+    leaked = [secret for secret in SECRETS + [PASSWORD] if secret in seen]
+    assert not leaked, leaked
+    return "候选显示期间，系统选择界面的文字和 logcat 里没有任何合成密码或主密码"
+
+
+def credential_chosen_candidate_returns_password():
+    tap("app-user")
+    assert outcome() == "结果：" + filled("app-user", "app-synthetic-pw"), outcome()
+    return "登录页收到的用户名和密码与合成条目一致"
+
+
+def credential_lock_after_candidates_shown():
+    assert "app-user" in sign_in(APP)
+    lock()
+    tap("app-user")
+    wait(lambda nodes: "主密码" in nodes)
+    back()
+    wait(lambda nodes: "app-user" in nodes and "主密码" not in nodes)
+    back()
+    assert outcome() == CANCELED, outcome()
+    return "候选还在屏幕上时锁库，点候选只得到解锁界面；取消后登录页收到“用户取消”。锁库后候选的标题和用户名仍留在系统界面上"
+
+
+def credential_unlock():
+    sign_in(APP)
+    tap(UNLOCK)
+    type_master_password(PASSWORD)
+    wait(lambda nodes: "app-user" in nodes, 120)
+    back()
+    assert outcome() == CANCELED
+
+
+def credential_untrusted_origin_gets_nothing():
+    credential_unlock()
+    assert NO_CREDENTIAL in sign_in(EVIL)
+    assert NO_CREDENTIAL in sign_in(EVIL, "https://login.example.com")
+    assert NO_CREDENTIAL in sign_in(APP, "https://login.example.com")
+    return "别的包名没有候选；不在白名单的 App 自报网页来源，网站条目不给，它自己的 App 条目也不给"
+
+
+def credential_trusted_browser_matches_whole_origin():
+    nodes = sign_in(BROWSER, "https://login.example.com")
+    assert {"web-user", "web-user-2"} <= set(nodes) and "deleted-user" not in nodes, sorted(nodes)
+    tap("web-user-2")
+    assert outcome() == "结果：" + filled("web-user-2", "web-synthetic-pw-2"), outcome()
+    rejected = ("http://login.example.com", "https://login.example.com:8443", "https://login.example.com/", "https://sub.login.example.com",
+                "https://example.com", "login.example.com", None)
+    for origin in rejected:
+        assert NO_CREDENTIAL in sign_in(BROWSER, origin), origin
+    return "完整 https 来源给出 2 个候选（回收站里的不在内）并返回所选；http、带端口、带路径、子域、上级域、无协议、不报来源都没有凭据"
+
+
+def credential_resigned_packages_get_nothing():
+    try:
+        reinstall(APP, resigned(apk("client", "app"), "app-other.apk"))
+        reinstall(BROWSER, resigned(apk("client", "browser"), "browser-other.apk"))
+        assert NO_CREDENTIAL in sign_in(APP)
+        assert NO_CREDENTIAL in sign_in(BROWSER, "https://login.example.com")
+    finally:
+        reinstall(APP, apk("client", "app"))
+        reinstall(BROWSER, apk("client", "browser"))
+    assert "app-user" in sign_in(APP)
+    back()
+    assert outcome() == CANCELED
+    return "同包名换钥匙重签：App 条目和网站条目都不给；换回原签名后恢复"
+
+
+def credential_killed_process_is_locked():
+    adb("shell", "am", "force-stop", PROVIDER)
+    nodes = sign_in(APP)
+    assert UNLOCK in nodes and "app-user" not in nodes, sorted(nodes)
+    back()
+    assert outcome() == CANCELED
+    return "提供方进程被杀后系统选择界面里只有“解锁 keex”"
+
+
 CASES = [
     ("安装包", package_facts),
     ("已锁库", locked_offers_unlock_only),
@@ -242,6 +377,16 @@ CASES = [
     ("冒用包名", resigned_packages_get_nothing),
     ("熄屏", screen_off_locks),
     ("进程被杀", killed_process_is_locked),
+    ("凭据管理器·已锁库", credential_locked_offers_unlock_only),
+    ("凭据管理器·取消解锁", credential_cancelled_unlock_returns_nothing),
+    ("凭据管理器·主密码", credential_wrong_then_right_master_password),
+    ("凭据管理器·候选不带密码", credential_candidates_carry_no_password),
+    ("凭据管理器·选中后返回", credential_chosen_candidate_returns_password),
+    ("凭据管理器·候选显示后锁库", credential_lock_after_candidates_shown),
+    ("凭据管理器·不可信来源", credential_untrusted_origin_gets_nothing),
+    ("凭据管理器·可信浏览器", credential_trusted_browser_matches_whole_origin),
+    ("凭据管理器·冒用包名", credential_resigned_packages_get_nothing),
+    ("凭据管理器·进程被杀", credential_killed_process_is_locked),
 ]
 
 
@@ -251,21 +396,22 @@ def main():
     print("模拟器 API", adb("shell", "getprop", "ro.build.version.sdk").strip(), adb("shell", "getprop", "ro.product.cpu.abi").strip())
     for path in (apk("provider"), apk("client", "app"), apk("client", "browser"), apk("client", "evil")):
         adb("install", "-r", path)
-    previous = adb("shell", "settings", "get", "secure", "autofill_service").strip()
-    adb("shell", "settings", "put", "secure", "autofill_service", SERVICE)
+    previous = {name: adb("shell", "settings", "get", "secure", name).strip() for name in SETTINGS}
+    for name, value in SETTINGS.items():
+        adb("shell", "settings", "put", "secure", name, value)
     adb("shell", "am", "force-stop", PROVIDER)
     adb("logcat", "-c")
     failed = 0
     try:
         for name, case in CASES:
             try:
-                print(f"通过  {name}：{case()}")
+                print(f"通过  {name}：{case()}", flush=True)
             except (AssertionError, KeyError, subprocess.CalledProcessError) as error:
                 failed += 1
-                print(f"失败  {name}：{type(error).__name__} {error}")
+                print(f"失败  {name}：{type(error).__name__} {error}", flush=True)
     finally:
-        if previous != SERVICE:
-            adb("shell", "settings", "put", "secure", "autofill_service", previous)
+        for name, value in previous.items():
+            adb("shell", "settings", "put", "secure", name, value)
     print(f"{len(CASES) - failed}/{len(CASES)} 通过")
     return 1 if failed else 0
 
