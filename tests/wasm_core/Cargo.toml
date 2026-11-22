@@ -8,10 +8,25 @@ publish = false
 [lib]
 crate-type = ["cdylib", "staticlib", "rlib"]
 
+[features]
+# 原生凭据扩展才需要；WASM 和 NSH 主界面不带签名代码。
+passkey = ["dep:async-trait", "dep:coset", "dep:p256", "dep:passkey-authenticator", "dep:passkey-client", "dep:passkey-types", "dep:public-suffix", "dep:url"]
+
 [dependencies]
 # 路径由 build.py 解包并打完 K003 的补丁后生成；版本和原始校验和在那里核对。
 keepass = { path = "target/source/keepass-0.15.3", default-features = false, features = ["save_kdbx4"] }
 serde_json = "1"
+
+# K007 通行密钥样例用，版本和取舍见 adr/evidence/K007.md。只在 passkey 特性里编译。
+async-trait = { version = "0.1", optional = true }
+coset = { version = "0.4", optional = true }
+p256 = { version = "0.13", features = ["pem"], optional = true }
+passkey-authenticator = { version = "=0.5.0", optional = true }
+passkey-client = { version = "=0.5.0", optional = true }
+# 不开这个特性时，响应里的字节是数字数组，不是 WebAuthn JSON 要的 base64url。
+passkey-types = { version = "=0.5.0", features = ["serialize_bytes_as_base64_string"], optional = true }
+public-suffix = { version = "0.1", optional = true }
+url = { version = "2", optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "=0.21.1"

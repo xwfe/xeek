@@ -13,8 +13,12 @@ import kotlin.concurrent.thread
 
 /** 系统在别的 App 上面拉起的界面：已解锁就直接答复系统，已锁库先要主密码。 */
 abstract class UnlockActivity : Activity() {
-    /** 已解锁时把结果交还系统并结束；已锁库返回 false。 */
+    /** 已解锁时把结果交还系统并结束；返回 false 表示要先在这里输主密码。 */
     protected abstract fun respond(): Boolean
+
+    /** 用户刚在这个界面输对的主密码，只在随后那一次 [respond] 里有值。 */
+    protected var verified: String? = null
+        private set
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -36,9 +40,12 @@ abstract class UnlockActivity : Activity() {
             unlock.isEnabled = false
             status.text = "正在解锁"
             thread {
-                val opened = runCatching { VaultSession.unlock(assets.open("k007.kdbx").use { it.readBytes() }, typed) }.isSuccess
+                val opened = runCatching { VaultSession.unlock(applicationContext, typed) }.isSuccess
                 runOnUiThread {
-                    if (opened && respond()) return@runOnUiThread
+                    verified = typed.takeIf { opened }
+                    val done = opened && respond()
+                    verified = null
+                    if (done) return@runOnUiThread
                     status.text = "解锁失败"
                     unlock.isEnabled = true
                 }

@@ -43,7 +43,7 @@ def native_libraries():
     for triple, abi in ABIS.items():
         name = triple.upper().replace("-", "_")
         # 原生目标要接住 panic；16 KB 对齐给 Android 15 起的 16 KB 内存页设备。
-        run("cargo", "build", "--release", "--locked", "--target", triple, "--manifest-path", CORE / "Cargo.toml",
+        run("cargo", "build", "--release", "--locked", "--features", "passkey", "--target", triple, "--manifest-path", CORE / "Cargo.toml",
             "--target-dir", CORE / "target", env={
                 **os.environ,
                 "CARGO_PROFILE_RELEASE_PANIC": "unwind",
@@ -68,13 +68,13 @@ def entry(index, title, url, username, password, certificate):
 
 
 def synthetic_vault(certificate):
-    """合成库由 KeePassXC 写出，不经过 keex 自己的 writer。"""
+    """合成库由 KeePassXC 写成 KDBX 4.1，不经过 keex 自己的 writer。"""
     kept, deleted = [], []
     for index, (title, url, username, password, bound, binned) in enumerate(ENTRIES, start=1):
         (deleted if binned else kept).append(entry(index, title, url, username, password, certificate if bound else None))
     xml = ("<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?><KeePassFile><Meta><Generator>keex-k007</Generator>"
            f"<RecycleBinEnabled>True</RecycleBinEnabled><RecycleBinUUID>{identifier(201)}</RecycleBinUUID></Meta><Root>"
-           f"<Group><UUID>{identifier(200)}</UUID><Name>K007</Name>{''.join(kept)}"
+           f"<Group><UUID>{identifier(200)}</UUID><Name>K007</Name><Tags>k007</Tags>{''.join(kept)}"
            f"<Group><UUID>{identifier(201)}</UUID><Name>回收站</Name>{''.join(deleted)}</Group></Group></Root></KeePassFile>")
     build = HERE / "build"
     build.mkdir(exist_ok=True)
@@ -83,6 +83,8 @@ def synthetic_vault(certificate):
     vault.parent.mkdir(exist_ok=True)
     vault.unlink(missing_ok=True)
     run("keepassxc-cli", "import", "-q", "-p", build / "k007.xml", vault, input=f"{PASSWORD}\n{PASSWORD}\n", text=True)
+    # 分组标签是 KDBX 4.1 才有的内容，KeePassXC 因此写成 4.1；没有它时 import 出来的是 3.1，核心只能读、不能保存。
+    assert vault.read_bytes()[8:12] == bytes([1, 0, 4, 0]), "合成库不是 KDBX 4.1"
 
 
 def main():

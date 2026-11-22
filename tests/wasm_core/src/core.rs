@@ -2,7 +2,7 @@
 //! 所以“同一个 writer”不是约定，而是同一份代码。
 use keepass::{
     config::{DatabaseConfig, KdfConfig},
-    db::{fields, EntryId},
+    db::{fields, EntryId, EntryRef},
     Database, DatabaseKey,
 };
 
@@ -59,7 +59,7 @@ fn variant_u64(data: &[u8], wanted: &[u8]) -> Option<u64> {
 }
 
 pub struct Vault {
-    db: Database,
+    pub(crate) db: Database,
 }
 
 pub struct EntrySummary {
@@ -103,22 +103,25 @@ impl Vault {
             .collect()
     }
 
+    /// 回收站（含其子分组）以外的条目。
+    pub(crate) fn live_entries(&self) -> impl Iterator<Item = EntryRef<'_>> {
+        let bin = self.db.recycle_bin().map(|group| group.id());
+        self.db.iter_all_entries().filter(move |entry| {
+            let mut group = Some(entry.parent().id());
+            while let Some(id) = group {
+                if Some(id) == bin {
+                    return false;
+                }
+                group = self.db.group(id).and_then(|current| current.parent().map(|parent| parent.id()));
+            }
+            true
+        })
+    }
+
     /// 这个来源能用的登录条目：有密码、不在回收站里。只给 ID、标题和用户名。
     pub fn logins(&self, caller: &Caller) -> Vec<Login> {
-        let bin = self.db.recycle_bin().map(|group| group.id());
-        self.db
-            .iter_all_entries()
+        self.live_entries()
             .filter(|entry| entry.get_password().is_some_and(|password| !password.is_empty()))
-            .filter(|entry| {
-                let mut group = Some(entry.parent().id());
-                while let Some(id) = group {
-                    if Some(id) == bin {
-                        return false;
-                    }
-                    group = self.db.group(id).and_then(|current| current.parent().map(|parent| parent.id()));
-                }
-                true
-            })
             .filter(|entry| {
                 let mut urls = entry
                     .fields

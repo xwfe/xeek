@@ -1002,7 +1002,7 @@
     },
     {
       "path": "tests/wasm_core/Cargo.lock",
-      "sha256": "5252c808f0dece856f9f8272f4efcc03ba64713d30d079495b0c40226fe70adc",
+      "sha256": "7d0e4c641e8f2e2c107e43a7a227a70979ddffdec7cce3c00d2e761082c1d577",
       "rules": [
         "HexHighEntropyString"
       ],
@@ -1028,10 +1028,8 @@
     },
     {
       "path": "tests/android_credentials/build.py",
-      "sha256": "e0864ad96e2973befaa8464e364fe2cec39a8cb8e98cf47f05ad5752faa687c3",
-      "rules": [
-        "KeywordDetector"
-      ],
+      "sha256": "fe89d66e8e4ce1b79647abb3f38a92971563ec64fc0c25ddfc262f9b7da866ab",
+      "rules": ["KeywordDetector"],
       "reason": "K007 公开合成主密码 keex-k007-synthetic，只用于现场生成的模拟器合成库；库和安装包不入库。"
     }
   ]

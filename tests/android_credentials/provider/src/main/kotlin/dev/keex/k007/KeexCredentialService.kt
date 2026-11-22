@@ -14,13 +14,18 @@ import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.provider.AuthenticationAction
 import androidx.credentials.provider.BeginCreateCredentialRequest
 import androidx.credentials.provider.BeginCreateCredentialResponse
+import androidx.credentials.provider.BeginCreatePublicKeyCredentialRequest
 import androidx.credentials.provider.BeginGetCredentialRequest
 import androidx.credentials.provider.BeginGetCredentialResponse
 import androidx.credentials.provider.BeginGetPasswordOption
+import androidx.credentials.provider.BeginGetPublicKeyCredentialOption
 import androidx.credentials.provider.CallingAppInfo
+import androidx.credentials.provider.CreateEntry
+import androidx.credentials.provider.CredentialEntry
 import androidx.credentials.provider.CredentialProviderService
 import androidx.credentials.provider.PasswordCredentialEntry
 import androidx.credentials.provider.ProviderClearCredentialStateRequest
+import androidx.credentials.provider.PublicKeyCredentialEntry
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -53,29 +58,60 @@ fun credentialCaller(info: CallingAppInfo): Caller? {
     return fingerprint(info.signingInfo)?.let { Caller.App(info.packageName, it) }
 }
 
-private fun sender(context: Context, code: Int, entry: String?): PendingIntent {
-    val intent = Intent(context, CredentialActivity::class.java).setData(Uri.parse("keex://credential/" + entry.orEmpty()))
-    return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+/**
+ * 通行密钥只收白名单浏览器报的网页来源。普通 App 要先核对它和网站的 Digital Asset Links 才能用网站的
+ * 通行密钥，这一步没做，所以一律不给。
+ */
+@RequiresApi(34)
+fun passkeyOrigin(info: CallingAppInfo): String? = try {
+    info.getOrigin(allowlist)
+} catch (_: IllegalStateException) {
+    null
+}
+
+/** 系统点开候选时拉起 [CredentialActivity]；地址里带着候选的种类和条目 ID。 */
+private fun sender(context: Context, path: String): PendingIntent {
+    val intent = Intent(context, CredentialActivity::class.java).setData(Uri.parse("keex://credential/$path"))
+    return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 }
 
 /** 第一阶段：已锁库只给解锁入口；已解锁给候选，候选只带标题和用户名。 */
 @RequiresApi(34)
 fun beginGet(context: Context, request: BeginGetCredentialRequest): BeginGetCredentialResponse {
-    val option = request.beginGetCredentialOptions.filterIsInstance<BeginGetPasswordOption>().firstOrNull()
-    val caller = request.callingAppInfo?.let(::credentialCaller)
-    if (option == null || caller == null) return BeginGetCredentialResponse()
-    val logins = VaultSession.logins(caller)
-        ?: return BeginGetCredentialResponse(authenticationActions = listOf(AuthenticationAction("解锁 keex", sender(context, 0, null))))
-    return BeginGetCredentialResponse(
-        logins.mapIndexed { index, login ->
-            PasswordCredentialEntry.Builder(context, login.username, sender(context, index + 1, login.id), option)
-                .setDisplayName(login.title)
-                .build()
-        },
-    )
+    val info = request.callingAppInfo ?: return BeginGetCredentialResponse()
+    val locked = BeginGetCredentialResponse(authenticationActions = listOf(AuthenticationAction("解锁 keex", sender(context, "unlock"))))
+    val entries = mutableListOf<CredentialEntry>()
+    for (option in request.beginGetCredentialOptions) {
+        when (option) {
+            is BeginGetPasswordOption -> {
+                val logins = VaultSession.logins(credentialCaller(info) ?: continue) ?: return locked
+                logins.mapTo(entries) { login ->
+                    PasswordCredentialEntry.Builder(context, login.username, sender(context, "password/${login.id}"), option)
+                        .setDisplayName(login.title)
+                        .build()
+                }
+            }
+            is BeginGetPublicKeyCredentialOption -> {
+                val logins = VaultSession.passkeys(passkeyOrigin(info) ?: continue, option.requestJson) ?: return locked
+                logins.mapTo(entries) { login ->
+                    PublicKeyCredentialEntry.Builder(context, login.username, sender(context, "passkey/${login.id}"), option)
+                        .setDisplayName(login.title)
+                        .build()
+                }
+            }
+        }
+    }
+    return BeginGetCredentialResponse(entries)
 }
 
-/** Android 14+ 凭据提供服务，只答复密码请求。系统直接拉起，不经过主界面。 */
+/** 新建只接可信浏览器来的通行密钥请求；密码不保存。这一步不读库，所以不用先解锁。 */
+@RequiresApi(34)
+fun beginCreate(context: Context, request: BeginCreateCredentialRequest): BeginCreateCredentialResponse? {
+    val trusted = request is BeginCreatePublicKeyCredentialRequest && request.callingAppInfo?.let(::passkeyOrigin) != null
+    return if (trusted) BeginCreateCredentialResponse(listOf(CreateEntry("keex 合成库", sender(context, "create")))) else null
+}
+
+/** Android 14+ 凭据提供服务：答复密码和通行密钥请求，新建只接通行密钥。系统直接拉起，不经过主界面。 */
 @RequiresApi(34)
 class KeexCredentialService : CredentialProviderService() {
     override fun onBeginGetCredentialRequest(
@@ -88,7 +124,7 @@ class KeexCredentialService : CredentialProviderService() {
         request: BeginCreateCredentialRequest,
         cancellationSignal: CancellationSignal,
         callback: OutcomeReceiver<BeginCreateCredentialResponse, CreateCredentialException>,
-    ) = callback.onError(CreateCredentialUnsupportedException("本实验不保存"))
+    ) = beginCreate(this, request)?.let(callback::onResult) ?: callback.onError(CreateCredentialUnsupportedException("本实验不保存"))
 
     override fun onClearCredentialStateRequest(
         request: ProviderClearCredentialStateRequest,

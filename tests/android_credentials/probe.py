@@ -4,9 +4,10 @@
 只对 adb 里唯一的模拟器运行；会把系统的自动填充服务和凭据提供服务改成本实验，结束时改回去。
 需要 PATH 里有 adb、apksigner、keytool。结果只代表这台模拟器和 debug 包。
 """
-import hashlib, pathlib, re, subprocess, sys, time, zipfile
+import hashlib, pathlib, re, subprocess, sys, tempfile, time, zipfile
+import xml.etree.ElementTree as ET
 
-from build import PASSWORD
+from build import ENTRIES, PASSWORD
 
 HERE = pathlib.Path(__file__).resolve().parent
 PROVIDER = "dev.keex.k007"
@@ -19,9 +20,13 @@ SECRETS = ["app-synthetic-pw", "web-synthetic-pw", "web-synthetic-pw-2", "delete
 UNLOCK = "解锁 keex"
 APP_LOGIN = "合成 App 登录\napp-user"
 WEB_LOGINS = {"合成网站登录\nweb-user", "第二个网站账号\nweb-user-2"}
-SIGN_IN = "凭据登录"
+SIGN_IN, CREATE, PASSKEY = "凭据登录", "创建通行密钥", "通行密钥登录"
+SITE = "https://login.example.com"
 NO_CREDENTIAL = "失败：TYPE_NO_CREDENTIAL"
 CANCELED = "失败：TYPE_USER_CANCELED"
+NO_CREATE = "失败：TYPE_NO_CREATE_OPTIONS"
+# 系统自带的“用其他设备”入口，不经过 keex：登录时和新建时各一种说法。
+OTHER_DEVICE = {"Sign in another way", "Create passkey on another device?"}
 NODE = re.compile(r'text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"')
 
 
@@ -238,14 +243,14 @@ def back():
     adb("shell", "input", "keyevent", "BACK")
 
 
-def sign_in(package, origin=None):
-    """重开凭据登录页并点“凭据登录”，返回系统选择界面或登录页结果行出现后的全部文字。"""
+def sign_in(package, origin=None, button=SIGN_IN, **extras):
+    """重开凭据登录页并点一个按钮，返回系统选择界面或登录页结果行出现后的全部文字。"""
     adb("shell", "am", "force-stop", package)
-    extra = ["--es", "origin", origin] if origin else []
+    extra = [part for name, value in {"origin": origin, **extras}.items() if value for part in ("--es", name, value)]
     adb("shell", "am", "start", "-W", "-n", f"{package}/dev.keex.k007.client.CredentialLoginActivity", *extra)
-    wait(lambda nodes: SIGN_IN in nodes)
-    tap(SIGN_IN)
-    return wait(lambda nodes: "keex" in nodes or any(text.startswith(("结果：", "失败：")) for text in nodes))
+    wait(lambda nodes: button in nodes)
+    tap(button)
+    return wait(lambda nodes: "keex" in nodes or OTHER_DEVICE & set(nodes) or any(text.startswith(("结果：", "失败：")) for text in nodes))
 
 
 def outcome():
@@ -363,6 +368,135 @@ def credential_killed_process_is_locked():
     return "提供方进程被杀后系统选择界面里只有“解锁 keex”"
 
 
+def choose(name):
+    """系统界面只有一个候选时要点“Continue”，多个时点候选本身。"""
+    nodes = screen()
+    assert name in nodes, sorted(nodes)
+    tap("Continue" if "Continue" in nodes else name)
+
+
+def saved_vault():
+    return adb("shell", "run-as", PROVIDER, "ls", "files").split()
+
+
+def provider_pid():
+    return adb("shell", f"pidof {PROVIDER} || true").strip()
+
+
+def passkey_created_after_the_vault_is_saved():
+    lock()
+    nodes = sign_in(BROWSER, SITE, CREATE, user="passkey-user")
+    assert {"keex", "passkey-user", "Continue"} <= set(nodes), sorted(nodes)
+    tap("Continue")
+    type_master_password("wrong-password")
+    wait(lambda nodes: "解锁失败" in nodes, 120)
+    assert saved_vault() == [], saved_vault()
+    tap("主密码")
+    type_master_password(PASSWORD)
+    assert outcome() == "结果：已注册|passkey-user", outcome()
+    assert saved_vault() == ["k007.kdbx"], saved_vault()
+    return "系统新建界面选 keex 后要主密码；输错不新建也不写盘，输对后库先存进私有目录，登录页才收到注册响应"
+
+
+def passkey_signs_after_process_death():
+    adb("shell", "am", "force-stop", PROVIDER)
+    nodes = sign_in(BROWSER, SITE, PASSKEY)
+    assert UNLOCK in nodes and "passkey-user" not in nodes, sorted(nodes)
+    tap(UNLOCK)
+    type_master_password(PASSWORD)
+    nodes = wait(lambda nodes: "passkey-user" in nodes, 120)
+    seen = "\n".join(nodes) + adb("logcat", "-d")
+    leaked = [secret for secret in SECRETS + [PASSWORD, "PRIVATE KEY"] if secret in seen]
+    assert not leaked, leaked
+    choose("passkey-user")
+    type_master_password(PASSWORD)
+    assert outcome() == "结果：验签通过|passkey-user", outcome()
+    return "杀掉提供方进程后重新解锁，候选来自保存下来的库；登录页用注册时记下的公钥验签通过，标志位含用户在场和用户已验证"
+
+
+def passkey_always_asks_master_password():
+    nodes = sign_in(BROWSER, SITE, PASSKEY)
+    assert "passkey-user" in nodes and UNLOCK not in nodes, sorted(nodes)
+    choose("passkey-user")
+    wait(lambda nodes: "主密码" in nodes)
+    back()
+    wait(lambda nodes: "passkey-user" in nodes and "主密码" not in nodes)
+    back()
+    assert outcome() == CANCELED, outcome()
+    return "库已解锁时点候选仍然先要主密码；取消后登录页收到“用户取消”，没有签名"
+
+
+def nothing_from_keex(nodes):
+    """keex 什么都没给：登录页直接收到“没有凭据”或“没有新建入口”，或者系统界面里只剩它自带的“用其他设备”。"""
+    if OTHER_DEVICE & set(nodes) and "keex" not in nodes:
+        back()
+        return outcome() == CANCELED
+    return NO_CREDENTIAL in nodes or NO_CREATE in nodes
+
+
+def passkey_origin_rules():
+    pid = provider_pid()
+    rejected = [(EVIL, SITE, "login.example.com"), (APP, None, "login.example.com"), (BROWSER, "https://evil.example", "login.example.com"),
+                (BROWSER, "https://evillogin.example.com", "login.example.com"), (BROWSER, "http://login.example.com", "login.example.com"),
+                (BROWSER, "https://login.example.com/", "login.example.com"), (BROWSER, SITE, "com")]
+    for package, origin, rp in rejected:
+        assert nothing_from_keex(sign_in(package, origin, PASSKEY, rp=rp)), (package, origin, rp)
+    for package, origin in ((EVIL, SITE), (APP, None)):
+        assert nothing_from_keex(sign_in(package, origin, CREATE, rp="login.example.com")), (package, origin)
+    assert pid and provider_pid() == pid, (pid, provider_pid())
+    nodes = sign_in(BROWSER, "https://sub.login.example.com", PASSKEY, rp="login.example.com")
+    assert "passkey-user" in nodes, sorted(nodes)
+    choose("passkey-user")
+    type_master_password(PASSWORD)
+    assert outcome() == "结果：验签通过|passkey-user", outcome()
+    return ("不在白名单的 App 自报来源、普通 App、别的网站、主机名只是字符串后缀相同、http、带路径、rpId 是公共后缀：都没有通行密钥；"
+            "前两种也不给新建入口；核心拒绝时提供方进程没有崩。子域用父域 rpId 可以签")
+
+
+def passkey_second_credential_does_not_replace_the_first():
+    sign_in(BROWSER, SITE, CREATE, user="passkey-user-2")
+    tap("Continue")
+    type_master_password(PASSWORD)
+    assert outcome() == "结果：已注册|passkey-user-2", outcome()
+    nodes = sign_in(BROWSER, SITE, PASSKEY)
+    assert {"passkey-user", "passkey-user-2"} <= set(nodes), sorted(nodes)
+    choose("passkey-user-2")
+    type_master_password(PASSWORD)
+    assert outcome() == "结果：验签通过|passkey-user-2", outcome()
+    return "同一网站再建一把：两个候选都在，选第二个得到第二个用户句柄并验签通过"
+
+
+def passkey_vault_opens_in_keepassxc():
+    data = subprocess.run(["adb", "exec-out", "run-as", PROVIDER, "cat", "files/k007.kdbx"], check=True, capture_output=True).stdout
+    assert data[8:12] == bytes([1, 0, 4, 0]), data[8:12]
+    with tempfile.TemporaryDirectory() as folder:
+        vault = pathlib.Path(folder) / "k007.kdbx"
+        vault.write_bytes(data)
+        exported = subprocess.run(["keepassxc-cli", "export", "-q", "-f", "xml", vault], input=PASSWORD + "\n", check=True, capture_output=True, text=True).stdout
+    entries = [{string.findtext("Key"): string.find("Value") for string in entry.findall("String")} for entry in ET.fromstring(exported).iter("Entry")
+               if entry.find("String") is not None]
+    passwords = {values["Title"].text: values["Password"].text for values in entries if "Password" in values and "KPEX_PASSKEY_RELYING_PARTY" not in values}
+    assert passwords == {title: password for title, _, _, password, _, _ in ENTRIES}, sorted(passwords)
+    passkeys = [values for values in entries if "KPEX_PASSKEY_RELYING_PARTY" in values]
+    assert sorted(values["KPEX_PASSKEY_USERNAME"].text for values in passkeys) == ["passkey-user", "passkey-user-2"]
+    for values in passkeys:
+        key = values["KPEX_PASSKEY_PRIVATE_KEY_PEM"]
+        assert values["KPEX_PASSKEY_RELYING_PARTY"].text == "login.example.com"
+        assert "PRIVATE KEY" in key.text.splitlines()[0] and key.get("ProtectInMemory") == "True", key.attrib
+        assert values["KPEX_PASSKEY_CREDENTIAL_ID"].get("ProtectInMemory") == "True"
+    return "从模拟器取回保存后的库：文件头是 KDBX 4.1，KeePassXC 命令行能打开，原有 4 个条目和密码都在，2 个通行密钥条目的字段可读、私钥标为受保护"
+
+
+def passkey_resigned_browser_gets_nothing():
+    try:
+        reinstall(BROWSER, resigned(apk("client", "browser"), "browser-other.apk"))
+        assert nothing_from_keex(sign_in(BROWSER, SITE, PASSKEY))
+        assert nothing_from_keex(sign_in(BROWSER, SITE, CREATE))
+    finally:
+        reinstall(BROWSER, apk("client", "browser"))
+    return "浏览器同包名换钥匙重签：没有通行密钥，也没有新建入口"
+
+
 CASES = [
     ("安装包", package_facts),
     ("已锁库", locked_offers_unlock_only),
@@ -387,6 +521,13 @@ CASES = [
     ("凭据管理器·可信浏览器", credential_trusted_browser_matches_whole_origin),
     ("凭据管理器·冒用包名", credential_resigned_packages_get_nothing),
     ("凭据管理器·进程被杀", credential_killed_process_is_locked),
+    ("通行密钥·新建", passkey_created_after_the_vault_is_saved),
+    ("通行密钥·进程被杀后验签", passkey_signs_after_process_death),
+    ("通行密钥·已解锁也要主密码", passkey_always_asks_master_password),
+    ("通行密钥·来源", passkey_origin_rules),
+    ("通行密钥·第二把", passkey_second_credential_does_not_replace_the_first),
+    ("通行密钥·KeePassXC 读回", passkey_vault_opens_in_keepassxc),
+    ("通行密钥·冒用浏览器", passkey_resigned_browser_gets_nothing),
 ]
 
 
@@ -399,11 +540,14 @@ def main():
     previous = {name: adb("shell", "settings", "get", "secure", name).strip() for name in SETTINGS}
     for name, value in SETTINGS.items():
         adb("shell", "settings", "put", "secure", name, value)
-    adb("shell", "am", "force-stop", PROVIDER)
+    # 清掉上一轮留下的库副本和登录页记下的公钥。
+    for package in (PROVIDER, BROWSER):
+        adb("shell", "pm", "clear", package)
     adb("logcat", "-c")
+    cases = [(name, case) for name, case in CASES if all(word in name for word in sys.argv[1:])]
     failed = 0
     try:
-        for name, case in CASES:
+        for name, case in cases:
             try:
                 print(f"通过  {name}：{case()}", flush=True)
             except (AssertionError, KeyError, subprocess.CalledProcessError) as error:
@@ -412,7 +556,7 @@ def main():
     finally:
         for name, value in previous.items():
             adb("shell", "settings", "put", "secure", name, value)
-    print(f"{len(CASES) - failed}/{len(CASES)} 通过")
+    print(f"{len(cases) - failed}/{len(cases)} 通过")
     return 1 if failed else 0
 
 

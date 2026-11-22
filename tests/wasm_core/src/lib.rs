@@ -6,5 +6,7 @@ pub mod core;
 mod android;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
+#[cfg(feature = "passkey")]
+mod passkey;
 #[cfg(target_arch = "wasm32")]
 mod web;
