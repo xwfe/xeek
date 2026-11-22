@@ -115,6 +115,10 @@ rm -rf .nsh
 
 `android_host/` 是实验，不是生产宿主：`KeexActivity.java` 加 `FLAG_SECURE`、加载前传空 grants、进入最近任务时发 `keex.revoke`；清单不声明权限并关闭备份；`build.py` 把 `nsh package` 的产物重新装包（debug 签名）；`probe.py` 在模拟器上逐个系统事件核对是否撤权。命令、对照结果和限制见 [K092_ANDROID](../../adr/evidence/K092_ANDROID.md)。
 
+## K092 Windows 实验宿主
+
+`windows_host/` 是实验，不是生产宿主，产物未签名：`src/main.rs` 把界面字节码编入 exe（不读 `NSH_APP_DIR` 和 exe 旁的 `nsh\`，不调用 `updates::launch`），declared 与 granted 都设为空 grants，NSH 只开 `js`；`src/watch.rs` 让窗口排除出截屏录屏，并在锁屏、会话断开、挂起、最小化、前台切走时先直调 Rust `host_revoke()` 再发 `keex.revoke`；`build.py <nsh.exe> <仓库外输出目录> [--features trace]` 构建；`probe.ps1` 经 UI Automation 逐个系统事件核对是否撤权。`trace` 与 `native-only` 两个 feature 只供实测。命令、与默认宿主的对照结果、限制和 BLOCKED 项见 [K092_WINDOWS](../../adr/evidence/K092_WINDOWS.md)。
+
 ## 固定输入与许可证复现
 
 上游 `https://github.com/longbridge/nsh`，tag `v0.6.1`，完整提交 `2f51d8611677c8a6bbad937b39756e8d0cc45350`，Apache-2.0。源码与构建产物放仓库外，不复制进本目录。

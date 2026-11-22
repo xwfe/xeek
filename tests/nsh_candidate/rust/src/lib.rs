@@ -8,7 +8,7 @@ mod controls;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 #[cfg(not(target_arch = "wasm32"))]
-use native::VaultSession;
+pub use native::{host_revoke, VaultSession};
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(target_arch = "wasm32")]

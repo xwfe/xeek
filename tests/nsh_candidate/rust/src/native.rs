@@ -14,6 +14,28 @@ use nsh_core::prelude::*;
 use crate::controls::{ClipboardPolicy, DeliveryGate};
 use crate::{fixture, PageResult, Summary, Ticket, BUDGET, LIMIT, NEXT_BINDING, SENTINEL};
 
+// 宿主撤权代数。测试里按线程隔离，避免并行用例互相撤权。
+#[cfg(not(test))]
+static HOST_REVOCATION: AtomicU32 = AtomicU32::new(0);
+#[cfg(test)]
+thread_local!(static HOST_REVOCATION: AtomicU32 = const { AtomicU32::new(0) });
+
+fn host_revocation() -> u32 {
+    #[cfg(not(test))]
+    return HOST_REVOCATION.load(Ordering::SeqCst);
+    #[cfg(test)]
+    HOST_REVOCATION.with(|value| value.load(Ordering::SeqCst))
+}
+
+/// 宿主原生线程直接撤权（K092 Windows 最小实验）：不经 JS，此前发出的票据全部失效。
+/// 只让后续校验失败；已解密的库要等下一次操作或 `lock` 才丢弃，界面状态也不会自己更新。
+pub fn host_revoke() {
+    #[cfg(not(test))]
+    HOST_REVOCATION.fetch_add(1, Ordering::SeqCst);
+    #[cfg(test)]
+    HOST_REVOCATION.with(|value| value.fetch_add(1, Ordering::SeqCst));
+}
+
 #[class]
 /// 仅连接固定 L0 样本的合成会话。
 pub struct VaultSession {
@@ -22,6 +44,7 @@ pub struct VaultSession {
     vault: Option<Vault>,
     edited: Option<String>,
     generation: Arc<AtomicU32>,
+    host_revocation: u32,
     sample: String,
     clipboard: ClipboardPolicy,
     barrier: Option<(String, Arc<DeliveryGate>)>,
@@ -30,7 +53,10 @@ pub struct VaultSession {
 
 impl VaultSession {
     fn check(&self, ticket: &Ticket) -> Result<(), String> {
-        if self.binding != ticket.binding || self.epoch != ticket.epoch {
+        if self.binding != ticket.binding
+            || self.epoch != ticket.epoch
+            || self.host_revocation != host_revocation()
+        {
             return Err("STALE_SESSION".into());
         }
         if !self.active {
@@ -86,6 +112,7 @@ impl VaultSession {
             vault: None,
             edited: None,
             generation: Arc::new(AtomicU32::new(0)),
+            host_revocation: host_revocation(),
             sample: "baseline".into(),
             clipboard: ClipboardPolicy::default(),
             barrier: None,
@@ -100,6 +127,7 @@ impl VaultSession {
             .checked_add(1)
             .expect("synthetic epoch exhausted");
         self.generation.store(self.epoch, Ordering::SeqCst);
+        self.host_revocation = host_revocation();
         self.vault = None;
         self.edited = None;
         self.clipboard.clear_owned();

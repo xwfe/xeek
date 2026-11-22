@@ -1,0 +1,30 @@
+# K092 Windows 实验宿主：不是生产宿主。只依赖固定提交的 NSH 公开接口，不改上游。
+[package]
+name = "keex-nsh-windows-host"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "keex-nsh-windows-host"
+path = "src/main.rs"
+
+[features]
+# 仅供实测：trace 把撤权原因写到 %TEMP%\keex-k092-host-trace.log（不含库内容）并接受测试消息；native-only 只走 Rust 直调撤权，不发 `keex.revoke`。
+trace = []
+native-only = []
+
+[dependencies]
+keex-nsh-slice = { path = "../rust" }
+serde_json = "1"
+
+# 只开 js：不带 net、websocket、webview、updater、svg、media、shader 及 nsh/base 的大组件。
+[target.'cfg(windows)'.dependencies]
+nsh-core = { git = "https://github.com/longbridge/nsh", rev = "2f51d8611677c8a6bbad937b39756e8d0cc45350" }
+nsh-base = { git = "https://github.com/longbridge/nsh", rev = "2f51d8611677c8a6bbad937b39756e8d0cc45350", default-features = false }
+nsh-platform-windows = { git = "https://github.com/longbridge/nsh", rev = "2f51d8611677c8a6bbad937b39756e8d0cc45350", default-features = false, features = ["js"] }
+
+[profile.release]
+strip = true

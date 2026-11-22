@@ -884,6 +884,18 @@
       "reason": "K093 Web bridge沿用公开NSH固定Git来源与registry校验和；新增futures-channel 0.3.34、web-sys 0.3.106，其本机归档SHA-256与锁定checksum核对，无凭据或私有来源。；K093超时新增gloo-timers 0.4.1，并将futures-util 0.3.34提升为直接依赖，归档SHA-256与锁定checksum一致。"
     },
     {
+      "path": "tests/nsh_candidate/windows_host/Cargo.toml",
+      "sha256": "7ba2f74233d8b441ededfbfb076b387e18ea7adbe4112d0f27bc35f2e74a114f",
+      "rules": ["HexHighEntropyString"],
+      "reason": "K092 Windows实验宿主：三处熵命中都是公开NSH v0.6.1完整Git rev，与K090固定提交一致，无凭据。"
+    },
+    {
+      "path": "tests/nsh_candidate/windows_host/Cargo.lock",
+      "sha256": "96a51c8256ec3f9f3546e148e35c9df13ff35354e1aa1cab8b12c1ea36de83f8",
+      "rules": ["HexHighEntropyString"],
+      "reason": "K092 Windows实验宿主的公开registry校验和387项：374项与本机缓存crate归档逐一SHA-256核对一致，其余13项为未下载的非Windows目标crate，12项与上游固定提交或已入库锁文件一致，nix 0.32.0与crates.io索引一致；无凭据或私有来源。"
+    },
+    {
       "path": "tests/secret_scan/tests/test_gate.py",
       "sha256": "72f4be47764044edad1f094d31261251dd6d1cd91b8b497561d819f6d97c9d59",
       "rules": [

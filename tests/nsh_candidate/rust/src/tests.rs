@@ -74,6 +74,25 @@ fn cancel_and_lock_reject_worker_completion_and_old_binding() {
 }
 
 #[test]
+fn host_revoke_rejects_issued_tickets_without_lock_call() {
+    let mut session = VaultSession::new();
+    let ticket = session.begin_unlock();
+    session.accept(&ticket, opened()).unwrap();
+    host_revoke();
+    assert_eq!(session.check(&ticket).unwrap_err(), "STALE_SESSION");
+    let worker_vault = session.vault.take().unwrap();
+    assert_eq!(
+        session.accept(&ticket, worker_vault).err().unwrap(),
+        "STALE_SESSION"
+    );
+    assert!(session.vault.is_none());
+    let fresh = session.begin_unlock();
+    assert_ne!(fresh.epoch, ticket.epoch);
+    session.check(&fresh).unwrap();
+    assert_eq!(session.check(&ticket).unwrap_err(), "STALE_SESSION");
+}
+
+#[test]
 fn sample_switch_revokes_ticket_and_invalid_selection_is_rejected() {
     let mut session = VaultSession::new();
     let ticket = session.begin_unlock();
