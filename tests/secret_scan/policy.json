@@ -1025,6 +1025,14 @@
         "KeywordDetector"
       ],
       "reason": "分组 UUID 路径与故意写错的公开测试密码。"
+    },
+    {
+      "path": "tests/android_credentials/build.py",
+      "sha256": "e0864ad96e2973befaa8464e364fe2cec39a8cb8e98cf47f05ad5752faa687c3",
+      "rules": [
+        "KeywordDetector"
+      ],
+      "reason": "K007 公开合成主密码 keex-k007-synthetic，只用于现场生成的模拟器合成库；库和安装包不入库。"
     }
   ]
 }

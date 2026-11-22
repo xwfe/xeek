@@ -67,6 +67,29 @@ pub struct EntrySummary {
     pub title: String,
 }
 
+/// 系统填充请求的来源。身份由平台壳用系统接口核实后传入，这里不再判断真假。
+pub enum Caller<'a> {
+    /// 原生 App：包名和签名证书的 SHA-256（十六进制）。
+    App { package: &'a str, certificate: &'a str },
+    /// 可信浏览器里的网页：主机名。
+    Web { host: &'a str },
+}
+
+/// K007 实验字段：条目绑定的 Android 签名证书 SHA-256。不是字段契约，正式规则由 K048 定。
+pub const ANDROID_CERTIFICATE: &str = "KEEX_K007_ANDROID_CERT_SHA256";
+
+pub struct Login {
+    pub id: String,
+    pub title: String,
+    pub username: String,
+}
+
+/// 只认不带用户信息和端口的 https 地址，主机名整段相等才算同一个网站。
+fn https_host(url: &str) -> Option<String> {
+    let authority = url.strip_prefix("https://")?.split(['/', '?', '#']).next()?;
+    (!authority.is_empty() && !authority.contains(['@', ':'])).then(|| authority.to_lowercase())
+}
+
 impl Vault {
     pub fn page(&self, query: &str, offset: usize, limit: usize) -> Vec<EntrySummary> {
         self.db.iter_all_entries()
@@ -76,6 +99,44 @@ impl Vault {
             .map(|entry| EntrySummary {
                 id: entry.id().to_string(),
                 title: entry.get_title().unwrap_or("").to_owned(),
+            })
+            .collect()
+    }
+
+    /// 这个来源能用的登录条目：有密码、不在回收站里。只给 ID、标题和用户名。
+    pub fn logins(&self, caller: &Caller) -> Vec<Login> {
+        let bin = self.db.recycle_bin().map(|group| group.id());
+        self.db
+            .iter_all_entries()
+            .filter(|entry| entry.get_password().is_some_and(|password| !password.is_empty()))
+            .filter(|entry| {
+                let mut group = Some(entry.parent().id());
+                while let Some(id) = group {
+                    if Some(id) == bin {
+                        return false;
+                    }
+                    group = self.db.group(id).and_then(|current| current.parent().map(|parent| parent.id()));
+                }
+                true
+            })
+            .filter(|entry| {
+                let mut urls = entry
+                    .fields
+                    .keys()
+                    .filter(|key| *key == fields::URL || key.starts_with("KP2A_URL"))
+                    .filter_map(|key| entry.get(key));
+                match caller {
+                    Caller::App { package, certificate } => {
+                        urls.any(|url| url.strip_prefix("androidapp://") == Some(package))
+                            && entry.get(ANDROID_CERTIFICATE).is_some_and(|bound| bound.eq_ignore_ascii_case(certificate))
+                    }
+                    Caller::Web { host } => urls.any(|url| https_host(url).as_deref() == Some(host)),
+                }
+            })
+            .map(|entry| Login {
+                id: entry.id().to_string(),
+                title: entry.get_title().unwrap_or("").to_owned(),
+                username: entry.get_username().unwrap_or("").to_owned(),
             })
             .collect()
     }
@@ -158,5 +219,75 @@ impl Vault {
         let mut bytes = Vec::new();
         self.db.save(&mut bytes, key).map_err(|e| e.to_string())?;
         Ok(bytes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CERTIFICATE: &str = "AB12";
+
+    fn add(db: &mut Database, title: &str, values: &[(&str, &str)]) {
+        db.root_mut().add_entry().edit(|entry| {
+            entry.set_unprotected(fields::TITLE, title);
+            for (key, value) in values {
+                entry.set_unprotected(*key, *value);
+            }
+        });
+    }
+
+    fn vault() -> Vault {
+        let mut db = Database::new();
+        add(&mut db, "app", &[
+            (fields::URL, "androidapp://dev.keex.client"),
+            (ANDROID_CERTIFICATE, CERTIFICATE),
+            (fields::USERNAME, "app-user"),
+            (fields::PASSWORD, "p"),
+        ]);
+        add(&mut db, "web", &[(fields::URL, "https://Login.Example.com/path?q=1"), (fields::PASSWORD, "p")]);
+        add(&mut db, "alternate", &[(fields::URL, "https://other.example"), ("KP2A_URL_1", "https://alt.example.com/"), (fields::PASSWORD, "p")]);
+        add(&mut db, "unbound app", &[(fields::URL, "androidapp://dev.keex.unbound"), (fields::PASSWORD, "p")]);
+        add(&mut db, "no password", &[(fields::URL, "https://empty.example.com")]);
+        add(&mut db, "plain http", &[(fields::URL, "http://plain.example.com"), (fields::PASSWORD, "p")]);
+        add(&mut db, "userinfo", &[(fields::URL, "https://login.example.com@evil.example/"), (fields::PASSWORD, "p")]);
+        add(&mut db, "port", &[(fields::URL, "https://port.example.com:8443/"), (fields::PASSWORD, "p")]);
+        let bin = db.root_mut().add_group().id();
+        db.meta.recyclebin_uuid = Some(bin.uuid());
+        let nested = db.group_mut(bin).unwrap().add_group().id();
+        db.group_mut(nested).unwrap().add_entry().edit(|entry| {
+            entry.set_unprotected(fields::TITLE, "deleted");
+            entry.set_unprotected(fields::URL, "https://login.example.com/");
+            entry.set_unprotected(fields::PASSWORD, "p");
+        });
+        Vault { db }
+    }
+
+    fn titles(caller: Caller) -> Vec<String> {
+        vault().logins(&caller).into_iter().map(|login| login.title).collect()
+    }
+
+    fn app<'a>(package: &'a str, certificate: &'a str) -> Caller<'a> {
+        Caller::App { package, certificate }
+    }
+
+    #[test]
+    fn app_needs_the_package_and_the_bound_certificate() {
+        let logins = vault().logins(&app("dev.keex.client", "ab12"));
+        assert_eq!(logins.len(), 1);
+        assert_eq!((logins[0].title.as_str(), logins[0].username.as_str()), ("app", "app-user"));
+        assert!(titles(app("dev.keex.client", "CD34")).is_empty());
+        assert!(titles(app("dev.keex.client.evil", CERTIFICATE)).is_empty());
+        assert!(titles(app("dev.keex.unbound", "")).is_empty());
+        assert!(titles(app("login.example.com", CERTIFICATE)).is_empty());
+    }
+
+    #[test]
+    fn web_matches_the_whole_https_host_only() {
+        assert_eq!(titles(Caller::Web { host: "login.example.com" }), ["web"]);
+        assert_eq!(titles(Caller::Web { host: "alt.example.com" }), ["alternate"]);
+        for host in ["example.com", "evil.login.example.com", "evil.example", "plain.example.com", "port.example.com", "empty.example.com", "dev.keex.client"] {
+            assert!(titles(Caller::Web { host }).is_empty(), "{host}");
+        }
     }
 }

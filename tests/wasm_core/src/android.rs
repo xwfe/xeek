@@ -1,5 +1,5 @@
 //! Kotlin 的壳：JNI。只在 Android 上编译，给不依赖 Flutter 的原生进程用。
-use crate::core::Vault;
+use crate::core::{Caller, Vault};
 use jni::{
     objects::{JByteArray, JClass, JString},
     sys::{jint, jlong},
@@ -36,6 +36,36 @@ pub extern "system" fn Java_dev_keex_experiment_NativeCore_open(mut env: JNIEnv,
 #[no_mangle]
 pub extern "system" fn Java_dev_keex_experiment_NativeCore_summary<'a>(mut env: JNIEnv<'a>, _: JClass, handle: jlong) -> JString<'a> {
     let text = unsafe { &*(handle as *const Vault) }.summary();
+    env.new_string(text).unwrap_or_default()
+}
+
+/// 候选条目的 JSON：ID、标题、用户名。密码不在里面，选中后再用 field 取。
+fn logins(handle: jlong, caller: &Caller) -> String {
+    let logins = unsafe { &*(handle as *const Vault) }.logins(caller);
+    serde_json::Value::from_iter(logins.into_iter().map(|login| serde_json::json!({"id": login.id, "title": login.title, "username": login.username}))).to_string()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_keex_experiment_NativeCore_appLogins<'a>(mut env: JNIEnv<'a>, _: JClass, handle: jlong, package: JString, certificate: JString) -> JString<'a> {
+    let text = guarded(&mut env, String::new(), |env| {
+        let (package, certificate) = (string(env, &package)?, string(env, &certificate)?);
+        Ok(logins(handle, &Caller::App { package: &package, certificate: &certificate }))
+    });
+    env.new_string(text).unwrap_or_default()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_keex_experiment_NativeCore_webLogins<'a>(mut env: JNIEnv<'a>, _: JClass, handle: jlong, host: JString) -> JString<'a> {
+    let text = guarded(&mut env, String::new(), |env| Ok(logins(handle, &Caller::Web { host: &string(env, &host)? })));
+    env.new_string(text).unwrap_or_default()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_keex_experiment_NativeCore_field<'a>(mut env: JNIEnv<'a>, _: JClass, handle: jlong, entry: JString, field: JString) -> JString<'a> {
+    let text = guarded(&mut env, String::new(), |env| {
+        let (entry, field) = (string(env, &entry)?, string(env, &field)?);
+        unsafe { &*(handle as *const Vault) }.field(&entry, &field)
+    });
     env.new_string(text).unwrap_or_default()
 }
 

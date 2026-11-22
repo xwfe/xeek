@@ -11,6 +11,9 @@
 ## 现在在哪
 
 - **K093 Web Chrome 切片：** Worker bridge 避开 NSH custom/getrandom wasm_js 直链冲突；完整 Web 组装与 Linux Chrome 156 headless 三样本分页/搜索/单字段编辑/下载、真实 receipt 和 oracle 5/5。错误口令/立即取消、旧句柄拒绝、锁库 Worker 归零及 CSP 事件 0 已测；favicon 404 保留。Firefox/Safari/移动 Web、读屏/IME/视觉、多标签、trap 重启、在途中途锁库未验证，Web 屏障返回 UNSUPPORTED_WEB。K093 为 DOING，K070/K071 前置未齐，Worker 不是秘密隔离边界，下载不是生产 writer；见 [K093](evidence/K093.md)。
+- **K007 Android 自动填充合成实验：** Kotlin `AutofillService` 直调共享 Rust 核心，在 Android 35 模拟器上经系统填充界面实测 13/13：锁库只给解锁入口、候选不带密码、选中后重新核对来源、同包名换钥匙重签和自报网页地址都拿不到条目。只是模拟器和 debug 包；凭据提供服务与通行密钥未做，包可见性方案和熄屏广播时序待定。K007 为 DOING，见 [K007](evidence/K007.md)。
+
+- **Linux 全量 Python 回归：** 生成器固定 gzip 头部 OS 字节后，原 11 项 Linux 失败剩 1 项（缺 Dart SDK，属 kdbx.dart 候选对照，不安装）。样本字节与样本摘要未改；清单来源登记的修订和守卫测试变更见 [K002_GZIP](evidence/K002_GZIP.md)，待独立复核与 macOS 复跑。K002 保持 REVIEW。
 
 - **K092 Android 模拟器切片：** NSH 默认宿主在 API 35 模拟器上进入最近任务不撤权（旧票据仍可读字段），任务卡片露出条目标题；清单带 `INTERNET` 且允许备份。实验宿主加 `FLAG_SECURE`、空 grants、无权限清单、禁备份和 `keex.revoke` 后，同一界面包对照撤权。撤权事件仍经 JS，Kotlin 直调 Rust 未做；开发宿主 13 项自动测试中 1 项因驱动不支持 `setLifecycle` 未验证。仅模拟器、debug 签名，K092 仍 TODO，见 [K092_ANDROID](evidence/K092_ANDROID.md)。
 

@@ -1,6 +1,6 @@
 # 任务拆解
 
-更新：2026-11-21。
+更新：2026-11-22。
 
 ## 当前状态
 
@@ -12,6 +12,7 @@
 | [K002](evidence/K002.md) | REVIEW | 合成样本、只读 oracle 与语义比较器；Argon2d/id 与外层 ChaCha20 读取；4.x 认证负载 278 案；提交前秘密扫描 | 官方 KeePass、KeeAgent、手机客户端写的样本及剩余参数；人工独立复核 |
 | [K003](evidence/K003.md) | DOING | 双候选对照与最小反例；[隔离 Rust 补丁](evidence/K003_RUST_PATCH.md)已修图标双字段、历史顺序、附件删除/替换的历史引用和组/条目写出顺序，原 12 组矩阵往返无差异；带不过去的 XML 拒绝保存，内层流不可信的文件拒绝打开；历史裁剪与 KeePassXC 对照一致；同一秒内连续编辑不再在合并时丢历史；与 KeePassXC 轮流编辑补丁库侧无差异；文件头设置原样保留；写入闸门关闭 | 官方 KeePass/手机客户端样本未跑；_merge、旧格式写回未验证；依赖 K002/K069 尚未 DONE |
 | [K004](evidence/K004.md) | DOING | 同一份 Rust 核心接 Flutter、Kotlin、Swift；Android 真机上 Flutter 主进程和不加载 Flutter 的 Kotlin 进程都通过独立核对；解锁前 KDF 预算检查、panic 防护 | iOS 暂停（优先级最低）；真正的自动填充服务（K007）；动态库打包方式；NSH 主 UI 桥另由 K091 验证 |
+| [K007](evidence/K007.md) | DOING | Android 35 模拟器、debug 包：Kotlin 填充服务直调 Rust 核心，不加载 NSH/QuickJS/Flutter；锁库只给解锁入口，候选不带密码，选中后重新核对来源才取密码；包名+证书、白名单浏览器完整 https 主机匹配与冒用包名、取消、熄屏、杀进程共 13 项实测通过 | Android 14+ 凭据提供服务与通行密钥；真机、发行签名、键盘内候选、保存、真实浏览器与 Digital Asset Links；包可见性方案、熄屏广播时序待定；独立安全复核 |
 | [K011](evidence/K011_FORUI.md) | DOING | forui 0.27.7 界面预实验：合成数据的五导航、1 万条列表、详情和设置页；28 项组件测试、Android 11 模拟器和三个浏览器的严格 CSP 实测。forui 有 7 处默认值要 keex 补，实验页都补上并验证了；Web 中文字体自托管后正常 | 按 ADR-0008 转为 NSH/TSX 设计系统目标；ForUI 仅保留对照，不再扩建。NSH 的 iOS/读屏/真实中文输入法/性能与 Web 全待 K091/K093 重验；旧 Flutter Web 读屏拼音问题留档；依赖 K010 尚未开始 |
 | [K068](evidence/K068.md) | REVIEW | v1 字段契约与可执行检查器 | 人工独立复核 |
 | [K069](evidence/K069.md) | DOING | 三格式领域库、同 RP 多 Passkey、1k/10k 规模矩阵；尚未判定无损 | 多客户端来源，真机、iOS 扩展和浏览器的资源实测 |
