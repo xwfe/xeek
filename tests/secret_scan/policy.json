@@ -896,6 +896,30 @@
       "reason": "K092 Windows实验宿主的公开registry校验和387项：374项与本机缓存crate归档逐一SHA-256核对一致，其余13项为未下载的非Windows目标crate，12项与上游固定提交或已入库锁文件一致，nix 0.32.0与crates.io索引一致；无凭据或私有来源。"
     },
     {
+      "path": "tests/nsh_candidate/macos_host/Cargo.toml",
+      "sha256": "b7ed287521a8773cc787185fbf1e72b8051f7ea20a96c7ba82f503eece64998c",
+      "rules": ["HexHighEntropyString"],
+      "reason": "K092 Apple实验宿主：唯一熵命中为公开NSH v0.6.1完整Git rev，与K090固定提交逐一核对一致，无凭据。"
+    },
+    {
+      "path": "tests/nsh_candidate/macos_host/Cargo.lock",
+      "sha256": "b5ceb711b6b11859a30c6e5778cdfd6b878390797489c855ef07140380fb4cd1",
+      "rules": ["HexHighEntropyString"],
+      "reason": "K092 Apple实验宿主的公开registry校验和：369份本机缓存crate归档逐一SHA-256重算，7份与NSH固定提交锁文件一致，2份与crates.io索引一致；git来源仅为公开NSH固定提交，无凭据或私有来源。"
+    },
+    {
+      "path": "tests/nsh_candidate/ios_host/Cargo.toml",
+      "sha256": "25047d32579e8e9235ad6a84ef14fa420664d98b3888fe44b011992374a2b638",
+      "rules": ["HexHighEntropyString"],
+      "reason": "K092 Apple实验宿主：唯一熵命中为公开NSH v0.6.1完整Git rev，与K090固定提交逐一核对一致，无凭据。"
+    },
+    {
+      "path": "tests/nsh_candidate/ios_host/Cargo.lock",
+      "sha256": "73dd3313244b2821344efc01941af9746a5fb534b4e95884871e9444c721fea8",
+      "rules": ["HexHighEntropyString"],
+      "reason": "K092 Apple实验宿主的公开registry校验和：369份本机缓存crate归档逐一SHA-256重算，7份与NSH固定提交锁文件一致，2份与crates.io索引一致；git来源仅为公开NSH固定提交，无凭据或私有来源。"
+    },
+    {
       "path": "tests/secret_scan/tests/test_gate.py",
       "sha256": "72f4be47764044edad1f094d31261251dd6d1cd91b8b497561d819f6d97c9d59",
       "rules": [

@@ -119,6 +119,16 @@ rm -rf .nsh
 
 `windows_host/` 是实验，不是生产宿主，产物未签名：`src/main.rs` 把界面字节码编入 exe（不读 `NSH_APP_DIR` 和 exe 旁的 `nsh\`，不调用 `updates::launch`），declared 与 granted 都设为空 grants，NSH 只开 `js`；`src/watch.rs` 让窗口排除出截屏录屏，并在锁屏、会话断开、挂起、最小化、前台切走时先直调 Rust `host_revoke()` 再发 `keex.revoke`；`build.py <nsh.exe> <仓库外输出目录> [--features trace]` 构建；`probe.ps1` 经 UI Automation 逐个系统事件核对是否撤权。`trace` 与 `native-only` 两个 feature 只供实测。命令、与默认宿主的对照结果、限制和 BLOCKED 项见 [K092_WINDOWS](../../adr/evidence/K092_WINDOWS.md)。
 
+## K092 macOS / iOS 模拟器实验宿主
+
+`macos_host/` 与 `ios_host/` 是实验，不是生产宿主，只用固定提交的 NSH 公开接口：只加载包内资源（macOS 不读 `NSH_APP_DIR`、`NSH_CHUNK_DIR`），不调用 `nsh_engine::updates::launch`，显式空 grants，在原生系统通知里直调 `rust/src/lib.rs` 的 `host_revoke()`。macOS 另把窗口设为不参与截屏录屏共享并发 `keex.revoke`；iOS 在失去活动状态时盖住窗口、把自有数据目录标记为不备份，但发不出 `keex.revoke`（`AppOptions` 没有宿主通道）。`build.py` 把 `nsh package` 产物里的界面资源装进宿主并 ad hoc 签名（不是发行签名）；`macos_host/probe.py` 逐个系统事件核对是否撤权。
+
+```sh
+cargo test --locked --manifest-path tests/nsh_candidate/rust/Cargo.toml --test host_revoke
+```
+
+`host_revoke` 改的是进程级状态，所以放在独立测试进程里。默认宿主与实验宿主的对照结果、失败项（调度中心不撤权、原生编辑菜单复制、iOS 系统截屏）、未验证项和完整命令见 [K092_APPLE](../../adr/evidence/K092_APPLE.md)。iOS 结果只来自模拟器。
+
 ## 固定输入与许可证复现
 
 上游 `https://github.com/longbridge/nsh`，tag `v0.6.1`，完整提交 `2f51d8611677c8a6bbad937b39756e8d0cc45350`，Apache-2.0。源码与构建产物放仓库外，不复制进本目录。
