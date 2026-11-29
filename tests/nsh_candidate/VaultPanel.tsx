@@ -111,7 +111,6 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     detailMessage.set("");
     passwordShown.set(false);
     detail.set(undefined);
-    value.set("");
   }
   function focusHeading(node: ViewRef) {
     headingRef = node;
