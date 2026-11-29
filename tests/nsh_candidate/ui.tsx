@@ -30,7 +30,7 @@ export function CategoryPage(props: { categories: string[] }) {
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {props.categories.map((category, index) => <View testID={`category-${index}`} role="button" accessibilityLabel={category}
           accessibilityState={{ selected: selected() === index }} onPress={() => selected.set(index)}
-          style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 12, backgroundColor: selected() === index ? palette().soft : palette().surface, borderWidth: 1, borderColor: palette().line }}>
+          style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 12, backgroundColor: selected() === index ? palette().soft : palette().surface, borderWidth: 1, borderColor: selected() === index ? palette().accent : palette().line }}>
           <Text style={{ fontSize: 14, color: selected() === index ? palette().accent : palette().muted }}>{category}</Text>
         </View>)}
       </View>
