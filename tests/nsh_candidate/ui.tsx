@@ -22,7 +22,7 @@ export function NavIcon(props: { index: number; tint: string }) {
   }} />;
 }
 
-export function CategoryPage(props: { categories: string[] }) {
+export function CategoryPage(props: { categories: string[]; afterDetail?: unknown }) {
   const selected = signal(0);
   return <View testID={layout().columns ? "category-columns" : "category-single"} style={{ flexDirection: layout().columns ? "row" : "column", gap: 20 }}>
     <View style={{ flex: layout().columns ? 1 : undefined, gap: 16 }}>
@@ -35,25 +35,26 @@ export function CategoryPage(props: { categories: string[] }) {
         </View>)}
       </View>
     </View>
-    <View style={{ flex: layout().columns ? 1 : undefined }}>
+    <View style={{ flex: layout().columns ? 1 : undefined, minWidth: 0, gap: 12 }}>
       <Card>
         <View style={{ minHeight: 170, alignItems: "center", justifyContent: "center", gap: 10 }}>
           <Text role="header" style={{ fontSize: 20, fontWeight: "600", color: palette().text }}>{props.categories[selected()]}</Text>
           <Text style={{ fontSize: 14, color: palette().muted }}>未接入</Text>
         </View>
       </Card>
+      {props.afterDetail}
     </View>
   </View>;
 }
 
-export function SettingsPage() {
+export function SettingsPage(props: { reminderEntry: unknown }) {
   return <View testID={layout().columns ? "settings-columns" : "settings-single"} style={{ flexDirection: layout().columns ? "row" : "column", gap: 20 }}>
     {[
-      { title: "密码库与服务", rows: ["密码库", "同步与备份", "提醒中心与通知渠道", "导入与导出"] },
+      { title: "密码库与服务", rows: ["密码库", "同步与备份", "提醒中心", "导入与导出"] },
       { title: "安全与偏好", rows: ["自动填充", "生物解锁", "安全检查", "外观与语言"] },
     ].map(group => <View style={{ flex: layout().columns ? 1 : undefined }}>
       <Card title={group.title}>
-        {group.rows.map(label => <View style={{ minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1, borderColor: palette().line }}>
+        {group.rows.map(label => label === "提醒中心" ? props.reminderEntry : <View style={{ minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1, borderColor: palette().line }}>
           <View style={{ flex: 1 }}><Text style={{ fontSize: 15, color: palette().text }}>{label}</Text></View>
           <Text style={{ fontSize: 12, color: palette().muted }}>未接入</Text>
         </View>)}

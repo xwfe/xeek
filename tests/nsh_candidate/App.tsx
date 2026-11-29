@@ -1,7 +1,8 @@
 import { mount, safeArea, Scroll, setAccessibilityFocus, signal, Text, View, type ViewRef } from "nsh";
 import { layout, palette } from "./theme";
-import { Button, CategoryPage, NavIcon, SettingsPage } from "./ui";
+import { Button, CategoryPage, NavIcon } from "./ui";
 import { VaultPanel } from "./VaultPanel";
+import { ReminderCard, ReminderSettings } from "./ReminderPreview";
 
 const tabs = ["密码", "验证", "证件", "金融", "设置"];
 
@@ -53,8 +54,8 @@ function App() {
             <VaultPanel active={selected() === 0} globalSearch={globalSearch()} closeSearch={closeSearch} openPassword={() => selected.set(0)} columns={layout().columns} />
             {!globalSearch() && selected() === 1 && <CategoryPage categories={["动态口令", "通行密钥", "恢复码", "SSH 密钥"]} />}
             {!globalSearch() && selected() === 2 && <CategoryPage categories={["身份证", "护照", "驾照", "自定义证件"]} />}
-            {!globalSearch() && selected() === 3 && <CategoryPage categories={["银行卡", "金融账户", "电子钱包", "证券账户", "订阅"]} />}
-            {!globalSearch() && selected() === 4 && <SettingsPage />}
+            {!globalSearch() && selected() === 3 && <CategoryPage categories={["银行卡", "金融账户", "电子钱包", "证券账户", "订阅"]} afterDetail={<ReminderCard />} />}
+            {!globalSearch() && selected() === 4 && <ReminderSettings />}
             <View style={{ height: 16 }} />
           </View>
         </Scroll>

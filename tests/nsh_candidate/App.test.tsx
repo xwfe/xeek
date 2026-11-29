@@ -19,7 +19,7 @@ test("五导航图文与未接入分类", async () => {
     expect(app.texts().filter(text => text === categories.at(-1)).length).toBe(2);
   }
   await app.press("id:tab-4");
-  for (const label of ["密码库", "同步与备份", "提醒中心与通知渠道", "自动填充", "安全检查"]) expect(app.texts()).toContain(label);
+  for (const label of ["密码库", "同步与备份", "提醒中心", "自动填充", "安全检查"]) expect(app.texts()).toContain(label);
   expect(app.texts().filter(text => text === "未接入").length).toBe(8);
   expect(app.texts()).not.toContain("已同步");
 });
