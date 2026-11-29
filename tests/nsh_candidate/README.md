@@ -129,9 +129,33 @@ python3.12 -B tests/nsh_candidate/inventory.py "$HOME/nsh-k090"
 
 上游 toolchain 是滚动 `stable` 而非具体版本。本次 metadata 触发 rustup 将 stable 升为 rustc/cargo 1.100.0；具体输出与锁 SHA-256 已登记。复现优先 `RUSTUP_TOOLCHAIN=1.100.0`（需用户级预装），不冒称 1.99.1 已验证。
 
+## K093 Web Chrome 切片复现
+
+当前 Web 实现与结果见 [K093](../../adr/evidence/K093.md)：NSH Web VaultSession 经同源 Worker bridge 请求 K070 核心；原生实现单列 native.rs。只验证 Linux Chrome 156 headless，K093 为 DOING，不是生产 writer 或 Web 完整验收。需要固定 NSH CLI、wasm-bindgen **0.2.129**、wasm32 target、用户级 LLVM 与 tests/web_storage 的锁定 Node 依赖。
+
+在仓库根运行（OUT 必须尚不存在）：
+
+```sh
+PY=/home/ubuntu/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/bin/python3.12
+export PATH="$HOME/.local/node/bin:$PATH"
+L="$HOME/.local/llvm14"
+export LD_LIBRARY_PATH="$L/usr/lib/x86_64-linux-gnu:$L/usr/lib/llvm-14/lib"
+export CC_wasm32_unknown_unknown="$L/usr/lib/llvm-14/bin/clang"
+export AR_wasm32_unknown_unknown="$L/usr/lib/llvm-14/bin/llvm-ar"
+"$PY" -B tests/nsh_candidate/web_build.py
+OUT="$HOME/k090-logs/k093/chrome-new-run"
+CHROME=/opt/.devin/chrome/chrome/linux-156.0.8078.47/chrome-linux64/chrome \
+  node tests/web_storage/drive-nsh.mjs "$OUT"
+KEEX_NSH_OUTPUTS="$OUT" "$PY" -B tests/nsh_candidate/oracle_check.py
+```
+
+构建脚本支持 `--nsh` / `--wasm-bindgen`（也读 NSH_CLI / NSH_WASM_BINDGEN），生成 `.nsh/out/keex 合成实验`，自动复制 Worker 和 WASM 资源，写出哈希清单。驱动自启严格 CSP 回环服务，三样本下载和真实 RPC entry receipt 写 OUT，并测错误口令、取消、锁库旧句柄和 Worker 终止、CSP 事件；finally 关闭服务/Chrome。favicon 404 保留，CDP 可捕获，不放宽服务器策略。
+
+Web 屏障 arm/wait 返回 `UNSUPPORTED_WEB`。Firefox/Safari/移动 Web、读屏/IME/视觉、多标签、trap 重启、在途请求中途锁库未验证；Worker 不是秘密隔离边界，下载不代表生产写入批准。
+
 ## K090 历史构建/测试复现
 
-以下是 K090 提交 `ca8050bc4c85cd792f8f6ea4f8c26b2356589c42` 上已通过的历史命令。复验 Web 时需在该提交的独立 xeek worktree 操作；**当前 K091 Rust 适配仅支持 native blocking，不是 Web 实现，不再宣称下面 Web 打包对当前 HEAD 成立**。目录入口由 `crates/nsh-cli/src/entry.rs:14–43` 约定为 `App.tsx`，`nsh.json` 没有 `entry` 键。
+以下是 K090 提交 `ca8050bc4c85cd792f8f6ea4f8c26b2356589c42` 上已通过的历史命令。复验该历史结果需在该提交的独立 xeek worktree 操作；当前 Web bridge 复现使用上面的 K093 步骤，不能把下面旧包的数字算到当前 HEAD。目录入口由 `crates/nsh-cli/src/entry.rs:14–43` 约定为 `App.tsx`，`nsh.json` 没有 `entry` 键。
 
 Web 编译还需要 clang 和 llvm-ar（上游 `website/docs/web.md:77–79`）；没有系统安装时，可仅在用户目录解包 Ubuntu 包，不用 sudo、不改全局环境。本次使用 clang 14.0.0-1ubuntu1.1：
 

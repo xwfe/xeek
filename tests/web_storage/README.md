@@ -26,6 +26,22 @@ open -a Safari "http://127.0.0.1:47110/index.html?auto=safari&cap=512"
 
 **授权后的文件写回**只能人点，打开 `/manual.html` 按页面步骤走，用页面下载的合成库，不要选真实密码库。
 
+## K093：NSH Web Chrome 切片
+
+在仓库根使用指定 Python 3.12 构建，先设置用户级 LLVM 的 CC/AR/LD_LIBRARY_PATH，完整命令见 [NSH 实验 README](../nsh_candidate/README.md#k093-web-chrome-切片复现) 与 [K093 证据](../../adr/evidence/K093.md)。本目录已有锁定的 Playwright 依赖；不需要额外下载 Playwright 浏览器，CHROME 指向实际 Chrome 二进制。
+
+```sh
+PY=/home/ubuntu/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/bin/python3.12
+export PATH="$HOME/.local/node/bin:$PATH"
+"$PY" -B tests/nsh_candidate/web_build.py
+OUT="$HOME/k090-logs/k093/chrome-new-run"  # 必须尚不存在
+CHROME=/opt/.devin/chrome/chrome/linux-156.0.8078.47/chrome-linux64/chrome \
+  node tests/web_storage/drive-nsh.mjs "$OUT"
+KEEX_NSH_OUTPUTS="$OUT" "$PY" -B tests/nsh_candidate/oracle_check.py
+```
+
+`drive-nsh.mjs` 自启本目录 server.mjs（严格 CSP，无 styleInline），托管 NSH 构建目录，跑三样本真实 UI→Worker→Blob 下载；receipt.entry 观察成功编辑 RPC，交原 oracle 核对。另测错误口令/取消/旧句柄、Worker 终止和 CSP 事件，保存 report.json/截图并关闭服务。仅 Linux Chrome 156 headless 已验证；保留 favicon 404，CDP 网络监听用于定位浏览器内部请求，不修改服务器白名单。多标签、trap 后重启、在途请求中途锁库及其他浏览器未验证，不能据此批准生产 writer。
+
 ## K072：WebDAV
 
 结论见 [K072 证据](../../adr/evidence/K072.md)。先装测试服务器（只装在这个目录），再跑：

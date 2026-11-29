@@ -26,6 +26,13 @@ const operations = {
     return JSON.parse(vault.summary());
   },
   summary: () => JSON.parse(vault.summary()),
+  // K093：NSH 页面按需取一页标题或一个字段，整库不出 Worker。
+  page: ({ query, offset, limit }) => JSON.parse(vault.page(query, offset, limit)),
+  field: ({ entry, field }) => vault.field(entry, field),
+  close: () => {
+    vault?.free();
+    vault = null;
+  },
   setUsername: ({ entry, username }) => vault.set_username(entry, username),
   setKdf: ({ name, memoryMiB, iterations, parallelism }) => vault.set_kdf(name, memoryMiB, iterations, parallelism),
   save: ({ password, keyfile }) => vault.save(password, keyfile ? new Uint8Array(keyfile) : undefined).buffer,

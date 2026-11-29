@@ -1,4 +1,5 @@
 use super::*;
+use crate::FIXTURE;
 use std::time::Instant;
 
 const PASSWORD: &str = "keex-synthetic-V41-VAULT";

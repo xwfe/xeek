@@ -20,6 +20,16 @@ impl Vault {
         self.0.summary()
     }
 
+    /// 一页条目的 JSON：只有 ID 和标题。
+    pub fn page(&self, query: &str, offset: u32, limit: u32) -> String {
+        let rows = self.0.page(query, offset as usize, limit as usize);
+        serde_json::Value::from_iter(rows.into_iter().map(|row| serde_json::json!({"id": row.id, "title": row.title}))).to_string()
+    }
+
+    pub fn field(&self, entry: &str, field: &str) -> Result<String, JsError> {
+        self.0.field(entry, field).map_err(js)
+    }
+
     pub fn set_username(&mut self, entry: &str, username: &str) -> Result<(), JsError> {
         self.0.set_username(entry, username).map_err(js)
     }
