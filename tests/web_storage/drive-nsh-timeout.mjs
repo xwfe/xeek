@@ -17,7 +17,7 @@ let browser;
 try {
   browser = await chromium.launch({ headless: true,
     ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" }) });
-  for (const mode of ["ready", "open", "page", "ui-page"]) {
+  for (const mode of ["ready", "open", "page", "ui-page", "ui-detail"]) {
     const context = await browser.newContext({ viewport: { width: 1024, height: 1800 } });
     let intercepted = 0;
     const pageErrors = [];
@@ -32,9 +32,10 @@ try {
       } else {
         const marker = "onmessage = ({ data: { id, op, args } }) => {";
         assert.equal(body.split(marker).length, 2);
-        const drop = mode === "open" ? 'if (op === "open") return;' :
+        const drop = mode === "open" ? 'if (op === "open") return;' : mode === "ui-detail" ?
+          'if (op === "field" && ++timeoutFields > 2) { setTimeout(() => postMessage({ id, ok: true, value: "late-field", ms: 0 }), 12000); return; }' :
           `if (op === "page" && ++timeoutPages > ${mode === "ui-page" ? 2 : 1}) { setTimeout(() => postMessage({ id, ok: true, value: [], ms: 0 }), 12000); return; }`;
-        body = "let timeoutPages = 0;\n" + body.replace(marker, marker + drop);
+        body = "let timeoutPages = 0, timeoutFields = 0;\n" + body.replace(marker, marker + drop);
       }
       await route.fulfill({ response, body });
     });
@@ -45,25 +46,36 @@ try {
     await page.goto(origin);
     await page.getByText("合成样本待解锁", { exact: true }).waitFor();
     let result;
-    if (mode === "ui-page") {
+    if (mode === "ui-page" || mode === "ui-detail") {
       await page.getByTestId("vault-password").locator("input").fill("keex-synthetic-V41-VAULT");
       await page.getByTestId("unlock").click();
       await page.getByText("摘要已加载", { exact: true }).waitFor();
       await page.getByTestId("search").locator("input").fill("登录 Login");
       await page.getByTestId("search-submit").click();
       await page.getByText("摘要已加载", { exact: true }).waitFor();
-      await page.getByTestId("read").click();
-      await page.getByText("单字段已读取", { exact: true }).waitFor();
-      assert.notEqual(await page.getByTestId("field").locator("input").inputValue(), "");
+      if (mode === "ui-detail") {
+        await page.getByTestId("summary-row-0").click();
+        await page.getByTestId("detail-read-UserName").click();
+        await page.getByText("用户名 / 邮箱已读取", { exact: true }).waitFor();
+        await page.getByTestId("detail-read-Password").click();
+        await page.getByText("密码已读取", { exact: true }).waitFor();
+        assert.notEqual(await page.getByTestId("detail-value-Password").innerText(), "•••• •••• ••••");
+      } else {
+        await page.getByTestId("read").click();
+        await page.getByText("单字段已读取", { exact: true }).waitFor();
+        assert.notEqual(await page.getByTestId("field").locator("input").inputValue(), "");
+      }
       const started = Date.now();
-      await page.getByTestId("next-page").click();
+      await page.getByTestId(mode === "ui-detail" ? "detail-read-URL" : "next-page").click();
       await page.getByText("WORKER_TIMEOUT", { exact: true }).waitFor();
       assert.equal(await page.getByTestId("field").locator("input").inputValue(), "");
       assert.equal(await page.getByTestId("vault-password").locator("input").inputValue(), "");
       assert.equal(await page.getByText("（无标题）", { exact: true }).count(), 0);
       assert.equal(await page.getByText("登录 Login", { exact: true }).count(), 0);
+      assert.equal(await page.getByTestId("entry-detail").count(), 0);
+      assert.equal(await page.getByText("synthetic-user", { exact: true }).count(), 0);
       result = { code: "WORKER_TIMEOUT", elapsedMs: Date.now() - started, ui: "cleared" };
-      await page.screenshot({ path: join(output, "timeout-locked.png"), fullPage: true });
+      await page.screenshot({ path: join(output, `timeout-${mode}-locked.png`), fullPage: true });
     } else {
       const realms = [];
       for (const frame of page.frames()) {

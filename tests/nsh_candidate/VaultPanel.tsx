@@ -1,8 +1,9 @@
-import { cleanup, effect, host, lifecycle, Scroll, signal, Text, View, wakeCount } from "nsh";
+import { cleanup, effect, host, lifecycle, Scroll, setAccessibilityFocus, signal, Text, View, wakeCount, type ViewRef } from "nsh";
 import { Input } from "nsh/base";
 import { VaultSession } from "keex/vault";
 import { palette } from "./theme";
 import { Button, Card, fieldFocus, fieldStyle, Row } from "./ui";
+import { detailFields, EntryDetail } from "./EntryDetail";
 
 export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAudit?: (code: string) => void } = {}) {
   const session = new VaultSession();
@@ -15,6 +16,16 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
   const timing = signal("");
   const race = signal("");
   const clipboard = signal("empty");
+  const detail = signal<{ id: string; title: string } | undefined>(undefined);
+  const detailValues = signal<Record<string, string>>({});
+  const detailPending = signal<Record<string, boolean>>({});
+  const detailMessage = signal("");
+  const passwordShown = signal(false);
+  const rowRefs = new Map<string, ViewRef>();
+  let headingRef: ViewRef | undefined;
+  let returnFocus = "";
+  let detailEpoch = 0;
+  let passwordEpoch = 0;
   let retainedTicket: { binding: number; epoch: number } | undefined;
   let retainedEntry = "";
   let firstCopy: number | undefined;
@@ -25,6 +36,76 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
   let offset = 0;
   let uiEpoch = 0;
   const pageSize = () => sample() === "baseline" ? 2 : 50;
+
+  function clearDetail() {
+    detailEpoch++;
+    passwordEpoch++;
+    detailValues.set({});
+    detailPending.set({});
+    detailMessage.set("");
+    passwordShown.set(false);
+    detail.set(undefined);
+    value.set("");
+  }
+  function focusHeading(node: ViewRef) {
+    headingRef = node;
+    node.focus();
+    setAccessibilityFocus(node);
+    node.reveal({ vertical: "nearest", animated: false });
+  }
+  effect(() => { if (detail() && headingRef) focusHeading(headingRef); });
+  function openDetail(row: { id: string; title: string }) {
+    clearDetail();
+    selected = row.id;
+    detail.set(row);
+  }
+  function closeDetail() {
+    returnFocus = detail()?.id ?? "";
+    clearDetail();
+    const node = rowRefs.get(returnFocus);
+    if (node) { node.focus(); setAccessibilityFocus(node); node.reveal({ vertical: "nearest", animated: false }); }
+  }
+  async function readDetail(key: string) {
+    const entry = detail();
+    const current = ticket;
+    if (!entry || !current || detailPending()[key]) return;
+    const generation = detailEpoch;
+    const secretGeneration = passwordEpoch;
+    const valid = () => generation === detailEpoch && current === ticket && detail()?.id === entry.id
+      && (key !== "Password" || secretGeneration === passwordEpoch && passwordShown());
+    detailPending.set({ ...detailPending(), [key]: true });
+    try {
+      const result = await session.readField(current, entry.id, key);
+      if (!valid()) return;
+      detailValues.set({ ...detailValues(), [key]: result });
+      detailMessage.set(`${detailFields.find(field => field.key === key)!.label}已读取`);
+    } catch (error) {
+      if (errorCode(error) === "WORKER_TIMEOUT") throw error;
+      if (valid()) detailMessage.set(errorCode(error) === "FIELD_NOT_FOUND" ? "未保存此字段" : errorCode(error));
+    } finally {
+      if (valid()) detailPending.set({ ...detailPending(), [key]: false });
+    }
+  }
+  function togglePassword() {
+    if (passwordShown()) {
+      passwordEpoch++;
+      passwordShown.set(false);
+      const { Password: removed, ...rest } = detailValues();
+      detailValues.set(rest);
+      detailPending.set({ ...detailPending(), Password: false });
+      detailMessage.set("");
+    } else {
+      passwordShown.set(true);
+      void run(() => readDetail("Password"));
+    }
+  }
+  async function copyDetail() {
+    const entry = detail();
+    if (!entry || !ticket) return;
+    const generation = detailEpoch;
+    await session.copySecret(ticket, entry.id);
+    if (generation === detailEpoch) detailMessage.set("已复制到实验私有剪贴板");
+  }
 
   function errorCode(error: unknown) {
     const code = (error as Error).message;
@@ -39,11 +120,13 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
         const code = errorCode(error);
         if (code === "WORKER_TIMEOUT") clearUi();
         status.set(code);
+        if (detail()) detailMessage.set(code);
       }
     }
   }
   async function page() {
     if (!ticket) return;
+    clearDetail();
     const epoch = uiEpoch;
     status.set("加载中");
     const started = Date.now();
@@ -59,6 +142,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
   }
   function clearUi() {
     uiEpoch++;
+    clearDetail();
     ticket = undefined;
     selected = "";
     rows.set([]);
@@ -118,7 +202,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
     : /中$|待解锁$/.test(status()) ? palette().muted : palette().accent;
   return <View style={{ gap: 12 }}>
     <View style={{ flexDirection: props.columns ? "row" : "column", gap: 20 }}>
-    <View style={{ flex: props.columns ? 1 : undefined, gap: 12 }}>
+    {(!detail() || props.columns) && <View style={{ flex: props.columns ? 1 : undefined, minWidth: 0, gap: 12 }}>
     <Card title="密码库">
       <View style={{ flexDirection: "row", padding: 3, borderRadius: 10, backgroundColor: palette().raised }}>
         <View testID="sample-baseline" role="button" accessibilityState={{ selected: sample() === "baseline" }} activeStyle={{ opacity: 0.6 }} accessibilityLabel="基础库" onPress={() => selectSample("baseline")} style={{ flex: 1, minHeight: 36, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: sample() === "baseline" ? palette().surface : "transparent" }}>
@@ -170,7 +254,11 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
       <Scroll testID="summary-list" style={{ height: Math.min(Math.max(rows().length, 1), 3) * 44, borderRadius: 10, backgroundColor: palette().raised }}>
         {rows().length === 0 && <Text style={{ padding: 12, fontSize: 13, color: palette().muted }}>解锁后显示标题摘要</Text>}
         {rows().map((row, index) => (
-          <View testID={`summary-row-${index}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: palette().line }}>
+          <View testID={`summary-row-${index}`} role="button" focusable accessibilityLabel={`查看${row.title.trim() || "（无标题）"}的详情`}
+            accessibilityState={{ selected: detail()?.id === row.id }} onPress={() => openDetail(row)}
+            ref={node => { rowRefs.set(row.id, node); if (returnFocus === row.id) { returnFocus = ""; node.focus(); setAccessibilityFocus(node); } }}
+            focusStyle={{ borderWidth: 2, borderColor: palette().accent }}
+            style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: palette().line, backgroundColor: detail()?.id === row.id ? palette().soft : "transparent" }}>
             <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: palette().soft }}>
               <Text accessibilityElementsHidden style={{ fontSize: 13, fontWeight: "600", color: palette().accent }}>{row.title.trim().slice(0, 1) || "无"}</Text>
             </View>
@@ -183,8 +271,12 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
         <Button testID="next-page" label="下一页" kind="ghost" grow onPress={() => run(async () => { offset += pageSize(); await page(); })} />
       </Row>
     </Card>
-    </View>
-    <View style={{ flex: props.columns ? 1 : undefined, gap: 12 }}>
+    </View>}
+    {detail() && <View style={{ flex: props.columns ? 1 : undefined, minWidth: 0 }}>
+      <EntryDetail entry={detail()!} values={detailValues()} pending={detailPending()} shown={passwordShown()} message={detailMessage()} columns={props.columns}
+        heading={focusHeading} back={closeDetail} lock={lock} read={key => void run(() => readDetail(key))} toggle={togglePassword} copy={() => void run(copyDetail)} />
+    </View>}
+    {!detail() && <View style={{ flex: props.columns ? 1 : undefined, gap: 12 }}>
     <Card title="首条用户名">
       <Input testID="field" value={value()} onChange={({ value: text }) => value.set(text)} placeholder="读取后可编辑" accessibilityLabel="用户名" autoCapitalize="none" autoCorrect={false} style={fieldStyle()} focusStyle={fieldFocus()} />
       <Row>
@@ -230,9 +322,13 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
       </Row>
       {timing() ? <Text style={{ fontSize: 11, color: palette().muted }}>{timing()}</Text> : null}
     </Card>
-    </View>
+    </View>}
     </View>
     {props.controls && <Card title="生命周期与剪贴板实验">
+      <Row>
+        <Button testID="detail-arm" label="详情读取屏障" kind="quiet" onPress={() => session.armBarrier("read")} />
+        <Button testID="detail-wait" label="等待详情屏障" kind="quiet" onPress={() => void run(async () => { await session.waitBarrier(); audit("详情屏障已到达"); })} />
+      </Row>
       <Row>
         {["unlock", "read", "page", "save", "copy"].map(kind => <Button testID={`race-${kind}`} label={`屏障 ${kind}`} kind="quiet" grow onPress={() => startRace(kind)} />)}
       </Row>

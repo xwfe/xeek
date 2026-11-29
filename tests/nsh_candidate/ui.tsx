@@ -78,8 +78,8 @@ export function Button(props: {
   const primary = props.kind === "primary";
   const quiet = props.kind === "quiet";
   return (
-    <View testID={props.testID} role="button" accessibilityLabel={props.label} onPress={props.onPress}
-      activeStyle={{ opacity: 0.6 }} focusStyle={{ borderWidth: 2, borderColor: palette().accent }} style={{
+    <View testID={props.testID} role="button" focusable accessibilityLabel={props.label} onPress={props.onPress}
+      activeStyle={{ opacity: 0.6 }} focusStyle={{ borderWidth: 2, borderColor: primary ? palette().accentText : palette().accent }} style={{
       flex: props.grow ? 1 : undefined, minHeight: quiet ? 36 : 44, paddingHorizontal: 14, borderRadius: 10,
       alignItems: "center", justifyContent: "center",
       borderWidth: primary || quiet ? 0 : 1, borderColor: palette().line,
