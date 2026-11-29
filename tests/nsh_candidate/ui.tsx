@@ -1,4 +1,4 @@
-import { Canvas, Path2D, signal, Text, View } from "nsh";
+import { Canvas, Path2D, signal, Text, View, type ViewRef } from "nsh";
 import { layout, palette } from "./theme";
 
 type Children = { children?: unknown };
@@ -73,13 +73,13 @@ export function Card(props: Children & { title?: string }) {
 
 /** 主操作用强调色实心，其余用描边；触控高度 44。 */
 export function Button(props: {
-  testID: string; label: string; accessibilityLabel?: string; onPress: () => void; kind?: "primary" | "ghost" | "quiet"; grow?: boolean;
+  testID: string; label: string; accessibilityLabel?: string; nodeRef?: (node: ViewRef) => void; visibleFocus?: boolean; onPress: () => void; kind?: "primary" | "ghost" | "quiet"; grow?: boolean;
 }) {
   const primary = props.kind === "primary";
   const quiet = props.kind === "quiet";
   return (
-    <View testID={props.testID} role="button" focusable accessibilityLabel={props.accessibilityLabel ?? props.label} onPress={props.onPress}
-      activeStyle={{ opacity: 0.6 }} focusStyle={{ borderWidth: 2, borderColor: primary ? palette().accentText : palette().accent }} style={{
+    <View ref={props.nodeRef} testID={props.testID} role="button" focusable accessibilityLabel={props.accessibilityLabel ?? props.label} onPress={props.onPress}
+      activeStyle={{ opacity: 0.6 }} focusStyle={props.visibleFocus ? undefined : { borderWidth: 2, borderColor: primary ? palette().accentText : palette().accent }} focusVisibleStyle={{ borderWidth: 2, borderColor: primary ? palette().accentText : palette().accent }} style={{
       flex: props.grow ? 1 : undefined, minHeight: quiet ? 36 : 44, paddingHorizontal: 14, borderRadius: 10,
       alignItems: "center", justifyContent: "center",
       borderWidth: primary || quiet ? 0 : 1, borderColor: palette().line,

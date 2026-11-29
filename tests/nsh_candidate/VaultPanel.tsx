@@ -4,8 +4,9 @@ import { VaultSession } from "keex/vault";
 import { palette } from "./theme";
 import { Button, Card, fieldFocus, fieldStyle, Row } from "./ui";
 import { EntryDetail } from "./EntryDetail";
+import { GlobalSearch } from "./GlobalSearch";
 
-export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAudit?: (code: string) => void } = {}) {
+export function VaultPanel(props: { controls?: boolean; columns?: boolean; active?: boolean; globalSearch?: boolean; closeSearch?: () => void; onAudit?: (code: string) => void } = {}) {
   const session = new VaultSession();
   const password = signal("");
   const query = signal("");
@@ -22,6 +23,12 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
   const detailErrors = signal<Record<string, string>>({});
   const detailMessage = signal("");
   const passwordShown = signal(false);
+  const globalQuery = signal("");
+  const globalRows = signal<{ id: string; title: string }[]>([]);
+  const globalMessage = signal("输入标题搜索");
+  const globalBusy = signal(false);
+  const globalOffset = signal(0);
+  let globalEpoch = 0;
   const rowRefs = new Map<string, ViewRef>();
   let headingRef: ViewRef | undefined;
   let returnFocus = "";
@@ -37,6 +44,61 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
   let offset = 0;
   let uiEpoch = 0;
   const pageSize = () => sample() === "baseline" ? 2 : 50;
+
+  function clearGlobal() {
+    globalEpoch++;
+    globalRows.set([]);
+    globalQuery.set("");
+    globalBusy.set(false);
+    globalOffset.set(0);
+    globalMessage.set("输入标题搜索");
+  }
+  let lastSearch = false;
+  let lastActive = true;
+  effect(() => {
+    const searching = !!props.globalSearch;
+    const active = props.active !== false;
+    if (searching !== lastSearch || active !== lastActive) {
+      lastSearch = searching;
+      lastActive = active;
+      clearDetail();
+      clearGlobal();
+      if (searching && !ticket) globalMessage.set("先解锁密码库");
+    }
+  });
+  function closeGlobal() { clearDetail(); clearGlobal(); props.closeSearch?.(); }
+  function changeGlobal(text: string) {
+    globalEpoch++;
+    clearDetail();
+    globalQuery.set(text);
+    globalRows.set([]);
+    globalBusy.set(false);
+    globalOffset.set(0);
+    globalMessage.set(ticket ? "输入标题后搜索" : "先解锁密码库");
+  }
+  async function searchGlobal(start: number) {
+    if (globalBusy()) return;
+    if (!ticket) { globalMessage.set("先解锁密码库"); return; }
+    const text = globalQuery().trim();
+    if (!text) { globalMessage.set("输入标题搜索"); return; }
+    clearDetail();
+    const current = ticket;
+    const generation = ++globalEpoch;
+    const valid = () => generation === globalEpoch && current === ticket && !!props.globalSearch;
+    globalRows.set([]);
+    globalOffset.set(start);
+    globalBusy.set(true);
+    globalMessage.set("搜索中");
+    try {
+      const result = await session.page(current, text, start, 20);
+      if (!valid()) return;
+      globalRows.set(result.rows);
+      globalMessage.set(result.rows.length ? `本页 ${result.rows.length} 项` : "无匹配条目");
+    } catch (error) {
+      if (errorCode(error) === "WORKER_TIMEOUT") throw error;
+      if (valid()) globalMessage.set(errorCode(error));
+    } finally { if (valid()) globalBusy.set(false); }
+  }
 
   function clearDetail() {
     detailEpoch++;
@@ -58,7 +120,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
   effect(() => { if (detail() && headingRef) focusHeading(headingRef); });
   function openDetail(row: { id: string; title: string }) {
     clearDetail();
-    selected = row.id;
+    if (!props.globalSearch) selected = row.id;
     detail.set(row);
   }
   function closeDetail() {
@@ -123,6 +185,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
         const code = errorCode(error);
         if (code === "WORKER_TIMEOUT") clearUi();
         status.set(code);
+        if (props.globalSearch) globalMessage.set(code === "WORKER_TIMEOUT" ? "WORKER_TIMEOUT · 先解锁密码库" : code);
         if (detail()) detailMessage.set(code);
       }
     }
@@ -146,6 +209,8 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
   function clearUi() {
     uiEpoch++;
     clearDetail();
+    clearGlobal();
+    globalMessage.set("先解锁密码库");
     ticket = undefined;
     selected = "";
     rows.set([]);
@@ -205,7 +270,10 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
     : /中$|待解锁$/.test(status()) ? palette().muted : palette().accent;
   return <View style={{ gap: 12 }}>
     <View style={{ flexDirection: props.columns ? "row" : "column", gap: 20 }}>
-    {(!detail() || props.columns) && <View style={{ flex: props.columns ? 1 : undefined, minWidth: 0, gap: 12 }}>
+    {props.globalSearch && (!detail() || props.columns) && <GlobalSearch query={globalQuery()} rows={globalRows()} message={globalMessage()} offset={globalOffset()} busy={globalBusy()}
+      change={changeGlobal} search={start => void run(() => searchGlobal(start))} close={closeGlobal} escape={() => detail() ? closeDetail() : closeGlobal()} lock={lock} open={openDetail}
+      rowRef={(id, node) => { rowRefs.set(id, node); if (returnFocus === id) { returnFocus = ""; node.focus(); setAccessibilityFocus(node); } }} />}
+    {!props.globalSearch && props.active !== false && (!detail() || props.columns) && <View style={{ flex: props.columns ? 1 : undefined, minWidth: 0, gap: 12 }}>
     <Card title="密码库">
       <View style={{ flexDirection: "row", padding: 3, borderRadius: 10, backgroundColor: palette().raised }}>
         <View testID="sample-baseline" role="button" accessibilityState={{ selected: sample() === "baseline" }} activeStyle={{ opacity: 0.6 }} accessibilityLabel="基础库" onPress={() => selectSample("baseline")} style={{ flex: 1, minHeight: 36, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: sample() === "baseline" ? palette().surface : "transparent" }}>
@@ -279,7 +347,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
       <EntryDetail entry={detail()!} values={detailValues()} pending={detailPending()} errors={detailErrors()} shown={passwordShown()} message={detailMessage()} columns={props.columns}
         heading={focusHeading} back={closeDetail} lock={lock} read={key => void run(() => readDetail(key))} toggle={togglePassword} copy={() => void run(copyDetail)} />
     </View>}
-    {!detail() && <View style={{ flex: props.columns ? 1 : undefined, gap: 12 }}>
+    {!detail() && !props.globalSearch && props.active !== false && <View style={{ flex: props.columns ? 1 : undefined, gap: 12 }}>
     <Card title="首条用户名">
       <Input testID="field" value={value()} onChange={({ value: text }) => value.set(text)} placeholder="读取后可编辑" accessibilityLabel="用户名" autoCapitalize="none" autoCorrect={false} style={fieldStyle()} focusStyle={fieldFocus()} />
       <Row>
@@ -328,6 +396,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
     </View>}
     </View>
     {props.controls && <Card title="生命周期与剪贴板实验">
+      <Button testID="global-arm" label="全局搜索屏障" kind="quiet" onPress={() => session.armBarrier("page")} />
       <Row>
         <Button testID="detail-arm" label="详情读取屏障" kind="quiet" onPress={() => session.armBarrier("read")} />
         <Button testID="detail-wait" label="等待详情屏障" kind="quiet" onPress={() => void run(async () => { await session.waitBarrier(); audit("详情屏障已到达"); })} />
