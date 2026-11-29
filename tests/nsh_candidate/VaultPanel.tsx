@@ -296,18 +296,21 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
       </View>
       <Input testID="vault-password" masked value={password()} onChange={({ value }) => password.set(value)} placeholder="合成口令" accessibilityLabel="口令" style={fieldStyle()} focusStyle={fieldFocus()} />
       <Row>
-        <Button testID="unlock" label="解锁" kind="primary" grow onPress={() => run(async () => {
+        <Button testID="unlock" label="解锁" kind="primary" grow onPress={() => {
+      const secret = password();
+      clearUi();
+      return run(async () => {
       status.set("解锁中");
       const epoch = uiEpoch;
-      const pending = session.unlock(session.beginUnlock(), password());
-      password.set("");
+      const pending = session.unlock(session.beginUnlock(), secret);
       const opened = await pending;
       if (epoch !== uiEpoch) return;
       ticket = opened;
       unlocked.set(true);
       offset = 0;
       await page();
-    })} />
+    });
+    }} />
         <Button testID="save" label="另存副本" kind="ghost" grow onPress={() => run(async () => {
       if (!ticket) return;
       const epoch = uiEpoch;
