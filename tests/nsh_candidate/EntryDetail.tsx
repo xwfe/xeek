@@ -12,13 +12,13 @@ export const detailFields = [
 export function EntryDetail(props: {
   entry: { id: string; title: string }; values: Record<string, string>; pending: Record<string, boolean>;
   shown: boolean; message: string; errors: Record<string, string>; columns?: boolean; heading: (node: ViewRef) => void;
-  back: () => void; lock: () => void; read: (key: string) => void; toggle: () => void; copy: () => void;
+  back: () => void; backLabel?: string; lock: () => void; read: (key: string) => void; toggle: () => void; copy: () => void;
 }) {
   const title = () => props.entry.title.trim() || "（无标题）";
   return <View testID="entry-detail" accessibilityLabel="条目详情" captureKeys={["escape"]} onKeyDown={event => { if (event.key === "Escape") props.back(); }} style={{ gap: 12 }}>
     <Card>
       <Row>
-        <Button testID="detail-back" label={props.columns ? "关闭详情" : "返回列表"} kind="ghost" onPress={props.back} />
+        <Button testID="detail-back" label={props.backLabel ?? (props.columns ? "关闭详情" : "返回列表")} kind="ghost" onPress={props.back} />
         <View style={{ flex: 1 }} />
         <Button testID="detail-lock" label="锁库" kind="ghost" onPress={props.lock} />
       </Row>

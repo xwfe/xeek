@@ -6,7 +6,7 @@ import { Button, Card, fieldFocus, fieldStyle, Row } from "./ui";
 import { EntryDetail } from "./EntryDetail";
 import { GlobalSearch } from "./GlobalSearch";
 
-export function VaultPanel(props: { controls?: boolean; columns?: boolean; active?: boolean; globalSearch?: boolean; closeSearch?: () => void; onAudit?: (code: string) => void } = {}) {
+export function VaultPanel(props: { controls?: boolean; columns?: boolean; active?: boolean; globalSearch?: boolean; closeSearch?: () => void; openPassword?: () => void; onAudit?: (code: string) => void } = {}) {
   const session = new VaultSession();
   const password = signal("");
   const query = signal("");
@@ -27,6 +27,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
   const globalRows = signal<{ id: string; title: string }[]>([]);
   const globalMessage = signal("输入标题搜索");
   const globalBusy = signal(false);
+  const unlocked = signal(false);
   const globalOffset = signal(0);
   let globalEpoch = 0;
   const rowRefs = new Map<string, ViewRef>();
@@ -58,13 +59,13 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
   effect(() => {
     const searching = !!props.globalSearch;
     const active = props.active !== false;
-    if (searching !== lastSearch || active !== lastActive) {
-      lastSearch = searching;
-      lastActive = active;
+    if (searching !== lastSearch || (active !== lastActive && !searching)) {
       clearDetail();
       clearGlobal();
       if (searching && !ticket) globalMessage.set("先解锁密码库");
     }
+    lastSearch = searching;
+    lastActive = active;
   });
   function closeGlobal() { clearDetail(); clearGlobal(); props.closeSearch?.(); }
   function changeGlobal(text: string) {
@@ -120,6 +121,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
   effect(() => { if (detail() && headingRef) focusHeading(headingRef); });
   function openDetail(row: { id: string; title: string }) {
     clearDetail();
+    if (props.globalSearch) props.openPassword?.();
     if (!props.globalSearch) selected = row.id;
     detail.set(row);
   }
@@ -212,6 +214,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     clearGlobal();
     globalMessage.set("先解锁密码库");
     ticket = undefined;
+    unlocked.set(false);
     selected = "";
     rows.set([]);
     value.set("");
@@ -270,7 +273,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     : /中$|待解锁$/.test(status()) ? palette().muted : palette().accent;
   return <View style={{ gap: 12 }}>
     <View style={{ flexDirection: props.columns ? "row" : "column", gap: 20 }}>
-    {props.globalSearch && (!detail() || props.columns) && <GlobalSearch query={globalQuery()} rows={globalRows()} message={globalMessage()} offset={globalOffset()} busy={globalBusy()}
+    {props.globalSearch && (!detail() || props.columns) && <GlobalSearch query={globalQuery()} rows={globalRows()} message={globalMessage()} offset={globalOffset()} busy={globalBusy()} unlocked={unlocked()}
       change={changeGlobal} search={start => void run(() => searchGlobal(start))} close={closeGlobal} escape={() => detail() ? closeDetail() : closeGlobal()} lock={lock} open={openDetail}
       rowRef={(id, node) => { rowRefs.set(id, node); if (returnFocus === id) { returnFocus = ""; node.focus(); setAccessibilityFocus(node); } }} />}
     {!props.globalSearch && props.active !== false && (!detail() || props.columns) && <View style={{ flex: props.columns ? 1 : undefined, minWidth: 0, gap: 12 }}>
@@ -296,6 +299,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
       const opened = await pending;
       if (epoch !== uiEpoch) return;
       ticket = opened;
+      unlocked.set(true);
       offset = 0;
       await page();
     })} />
@@ -345,7 +349,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     </View>}
     {detail() && <View style={{ flex: props.columns ? 1 : undefined, minWidth: 0 }}>
       <EntryDetail entry={detail()!} values={detailValues()} pending={detailPending()} errors={detailErrors()} shown={passwordShown()} message={detailMessage()} columns={props.columns}
-        heading={focusHeading} back={closeDetail} lock={lock} read={key => void run(() => readDetail(key))} toggle={togglePassword} copy={() => void run(copyDetail)} />
+        heading={focusHeading} back={closeDetail} backLabel={props.globalSearch ? "返回搜索" : undefined} lock={lock} read={key => void run(() => readDetail(key))} toggle={togglePassword} copy={() => void run(copyDetail)} />
     </View>}
     {!detail() && !props.globalSearch && props.active !== false && <View style={{ flex: props.columns ? 1 : undefined, gap: 12 }}>
     <Card title="首条用户名">

@@ -4,7 +4,7 @@ import { Button, Card, fieldFocus, fieldStyle, Row } from "./ui";
 import { palette } from "./theme";
 
 export function GlobalSearch(props: {
-  query: string; message: string; rows: { id: string; title: string }[]; offset: number; busy: boolean;
+  query: string; message: string; rows: { id: string; title: string }[]; offset: number; busy: boolean; unlocked: boolean;
   change: (text: string) => void; search: (offset: number) => void; close: () => void; escape: () => void; lock: () => void;
   open: (row: { id: string; title: string }) => void; rowRef: (id: string, node: ViewRef) => void;
 }) {
@@ -19,11 +19,11 @@ export function GlobalSearch(props: {
         onSubmit={() => props.search(0)} submitBehavior="submit" placeholder="搜索全部分类" accessibilityLabel="搜索全部分类的条目标题"
         autoCapitalize="none" autoCorrect={false} style={fieldStyle()} focusVisibleStyle={fieldFocus()} />
       <Row>
-        <Button testID="global-submit" label={props.busy ? "搜索中" : "搜索"} visibleFocus kind="primary" grow onPress={() => props.search(0)} />
+        <Button testID="global-submit" label={props.busy ? "搜索中" : "搜索"} disabled={!props.unlocked} visibleFocus kind="primary" grow onPress={() => props.search(0)} />
         <Button testID="global-lock" label="锁库" visibleFocus kind="ghost" onPress={props.lock} />
       </Row>
       <Text testID="global-message" style={{ fontSize: 13, color: palette().muted }}>{props.message}</Text>
-      <Text style={{ fontSize: 13, fontWeight: "600", color: palette().text }}>密码库条目</Text>
+      {props.rows.length > 0 && <Text testID="global-group" style={{ fontSize: 13, fontWeight: "600", color: palette().text }}>密码库条目</Text>}
       <Scroll testID="global-results" style={{ height: Math.min(props.rows.length, 6) * 64, borderRadius: 10, backgroundColor: palette().raised }}>
         {props.rows.map((row, index) => <View testID={`global-result-${index}`} role="button" focusable
           ref={node => props.rowRef(row.id, node)} accessibilityLabel={`密码库条目：${row.title.trim() || "（无标题）"}，打开条目`}

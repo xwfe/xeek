@@ -40,9 +40,9 @@ function App() {
         <View style={{ width: "100%", flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: layout().inset, paddingVertical: 20 }}>
           {!layout().sidebar && <Text style={{ fontSize: 22, fontWeight: "700", color: palette().text }}>keex</Text>}
           <View style={{ flex: 1 }}>
-            <Text role="header" style={{ fontSize: layout().sidebar ? 28 : 24, fontWeight: "700", color: palette().text }}>{tabs[selected()]}</Text>
+            <Text testID="app-heading" role="header" style={{ fontSize: layout().sidebar ? 28 : 24, fontWeight: "700", color: palette().text }}>{tabs[selected()]}</Text>
           </View>
-          <Button testID="global-open" label="搜索" accessibilityLabel="搜索全部分类" visibleFocus kind="ghost" nodeRef={node => { searchButton = node; }} onPress={() => globalSearch.set(true)} />
+          <Button testID="global-open" label={globalSearch() ? "收起搜索" : "搜索"} accessibilityLabel={globalSearch() ? "收起全局搜索" : "搜索全部分类"} selected={globalSearch()} expanded={globalSearch()} visibleFocus kind="ghost" nodeRef={node => { searchButton = node; }} onPress={() => globalSearch() ? closeSearch() : globalSearch.set(true)} />
           <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: palette().soft }}>
             <Text style={{ fontSize: 12, fontWeight: "500", color: palette().accent }}>L0 合成数据</Text>
           </View>
@@ -50,7 +50,7 @@ function App() {
         <Scroll style={{ flex: 1 }} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled">
           <View style={{ width: "100%", gap: 12, paddingHorizontal: layout().inset, paddingBottom: "env(keyboard-inset-height)" }}>
             {selected() === 0 && !globalSearch() && <Text style={{ fontSize: 13, color: palette().muted }}>演示邮箱（合成）</Text>}
-            <VaultPanel active={selected() === 0} globalSearch={globalSearch()} closeSearch={closeSearch} columns={layout().columns} />
+            <VaultPanel active={selected() === 0} globalSearch={globalSearch()} closeSearch={closeSearch} openPassword={() => selected.set(0)} columns={layout().columns} />
             {!globalSearch() && selected() === 1 && <CategoryPage categories={["动态口令", "通行密钥", "恢复码", "SSH 密钥"]} />}
             {!globalSearch() && selected() === 2 && <CategoryPage categories={["身份证", "护照", "驾照", "自定义证件"]} />}
             {!globalSearch() && selected() === 3 && <CategoryPage categories={["银行卡", "金融账户", "电子钱包", "证券账户", "订阅"]} />}
