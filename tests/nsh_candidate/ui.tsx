@@ -73,12 +73,12 @@ export function Card(props: Children & { title?: string }) {
 
 /** 主操作用强调色实心，其余用描边；触控高度 44。 */
 export function Button(props: {
-  testID: string; label: string; onPress: () => void; kind?: "primary" | "ghost" | "quiet"; grow?: boolean;
+  testID: string; label: string; accessibilityLabel?: string; onPress: () => void; kind?: "primary" | "ghost" | "quiet"; grow?: boolean;
 }) {
   const primary = props.kind === "primary";
   const quiet = props.kind === "quiet";
   return (
-    <View testID={props.testID} role="button" focusable accessibilityLabel={props.label} onPress={props.onPress}
+    <View testID={props.testID} role="button" focusable accessibilityLabel={props.accessibilityLabel ?? props.label} onPress={props.onPress}
       activeStyle={{ opacity: 0.6 }} focusStyle={{ borderWidth: 2, borderColor: primary ? palette().accentText : palette().accent }} style={{
       flex: props.grow ? 1 : undefined, minHeight: quiet ? 36 : 44, paddingHorizontal: 14, borderRadius: 10,
       alignItems: "center", justifyContent: "center",

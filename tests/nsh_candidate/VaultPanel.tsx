@@ -3,7 +3,7 @@ import { Input } from "nsh/base";
 import { VaultSession } from "keex/vault";
 import { palette } from "./theme";
 import { Button, Card, fieldFocus, fieldStyle, Row } from "./ui";
-import { detailFields, EntryDetail } from "./EntryDetail";
+import { EntryDetail } from "./EntryDetail";
 
 export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAudit?: (code: string) => void } = {}) {
   const session = new VaultSession();
@@ -19,6 +19,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
   const detail = signal<{ id: string; title: string } | undefined>(undefined);
   const detailValues = signal<Record<string, string>>({});
   const detailPending = signal<Record<string, boolean>>({});
+  const detailErrors = signal<Record<string, string>>({});
   const detailMessage = signal("");
   const passwordShown = signal(false);
   const rowRefs = new Map<string, ViewRef>();
@@ -42,6 +43,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
     passwordEpoch++;
     detailValues.set({});
     detailPending.set({});
+    detailErrors.set({});
     detailMessage.set("");
     passwordShown.set(false);
     detail.set(undefined);
@@ -74,20 +76,20 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
     const valid = () => generation === detailEpoch && current === ticket && detail()?.id === entry.id
       && (key !== "Password" || secretGeneration === passwordEpoch && passwordShown());
     detailPending.set({ ...detailPending(), [key]: true });
+    detailErrors.set({ ...detailErrors(), [key]: "" });
     try {
       const result = await session.readField(current, entry.id, key);
       if (!valid()) return;
       detailValues.set({ ...detailValues(), [key]: result });
-      detailMessage.set(`${detailFields.find(field => field.key === key)!.label}已读取`);
     } catch (error) {
       if (errorCode(error) === "WORKER_TIMEOUT") throw error;
-      if (valid()) detailMessage.set(errorCode(error) === "FIELD_NOT_FOUND" ? "未保存此字段" : errorCode(error));
+      if (valid()) detailErrors.set({ ...detailErrors(), [key]: errorCode(error) === "FIELD_NOT_FOUND" ? "未保存此字段" : errorCode(error) });
     } finally {
       if (valid()) detailPending.set({ ...detailPending(), [key]: false });
     }
   }
   function togglePassword() {
-    if (passwordShown()) {
+    if (passwordShown() && (detailPending().Password || "Password" in detailValues())) {
       passwordEpoch++;
       passwordShown.set(false);
       const { Password: removed, ...rest } = detailValues();
@@ -95,6 +97,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
       detailPending.set({ ...detailPending(), Password: false });
       detailMessage.set("");
     } else {
+      detailMessage.set("");
       passwordShown.set(true);
       void run(() => readDetail("Password"));
     }
@@ -104,7 +107,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
     if (!entry || !ticket) return;
     const generation = detailEpoch;
     await session.copySecret(ticket, entry.id);
-    if (generation === detailEpoch) detailMessage.set("已复制到实验私有剪贴板");
+    if (generation === detailEpoch) detailMessage.set("已复制");
   }
 
   function errorCode(error: unknown) {
@@ -273,7 +276,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
     </Card>
     </View>}
     {detail() && <View style={{ flex: props.columns ? 1 : undefined, minWidth: 0 }}>
-      <EntryDetail entry={detail()!} values={detailValues()} pending={detailPending()} shown={passwordShown()} message={detailMessage()} columns={props.columns}
+      <EntryDetail entry={detail()!} values={detailValues()} pending={detailPending()} errors={detailErrors()} shown={passwordShown()} message={detailMessage()} columns={props.columns}
         heading={focusHeading} back={closeDetail} lock={lock} read={key => void run(() => readDetail(key))} toggle={togglePassword} copy={() => void run(copyDetail)} />
     </View>}
     {!detail() && <View style={{ flex: props.columns ? 1 : undefined, gap: 12 }}>

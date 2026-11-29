@@ -56,10 +56,10 @@ try {
       if (mode === "ui-detail") {
         await page.getByTestId("summary-row-0").click();
         await page.getByTestId("detail-read-UserName").click();
-        await page.getByText("用户名 / 邮箱已读取", { exact: true }).waitFor();
+        await page.getByText("synthetic-user", { exact: true }).waitFor();
         await page.getByTestId("detail-read-Password").click();
-        await page.getByText("密码已读取", { exact: true }).waitFor();
-        assert.notEqual(await page.getByTestId("detail-value-Password").innerText(), "•••• •••• ••••");
+        await page.getByTestId("detail-copy").waitFor();
+        assert.notEqual(await page.getByTestId("detail-value-Password").innerText(), "尚未读取");
       } else {
         await page.getByTestId("read").click();
         await page.getByText("单字段已读取", { exact: true }).waitFor();
