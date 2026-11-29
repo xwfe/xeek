@@ -28,13 +28,19 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
 
   function errorCode(error: unknown) {
     const code = (error as Error).message;
-    return ["STALE_SESSION", "SESSION_INACTIVE", "FIELD_NOT_FOUND", "LOCKED_OR_BUSY", "UNLOCK_FAILED", "NO_EDIT"].includes(code) ? code : "OPERATION_FAILED";
+    return ["STALE_SESSION", "SESSION_INACTIVE", "FIELD_NOT_FOUND", "LOCKED_OR_BUSY", "UNLOCK_FAILED", "WORKER_TIMEOUT", "NO_EDIT"].includes(code) ? code : "OPERATION_FAILED";
   }
 
   async function run(action: () => Promise<void>) {
     const epoch = uiEpoch;
     try { await action(); }
-    catch (error) { if (epoch === uiEpoch) status.set(errorCode(error)); }
+    catch (error) {
+      if (epoch === uiEpoch) {
+        const code = errorCode(error);
+        if (code === "WORKER_TIMEOUT") clearUi();
+        status.set(code);
+      }
+    }
   }
   async function page() {
     if (!ticket) return;

@@ -8,6 +8,8 @@ use std::{
 };
 
 use futures_channel::oneshot;
+use futures_util::future::{select, Either};
+use gloo_timers::future::TimeoutFuture;
 use js_sys::{Array, Object, Reflect, Uint8Array};
 use nsh_core::prelude::*;
 use wasm_bindgen::{closure::Closure, JsCast, JsValue as Js};
@@ -23,6 +25,7 @@ enum Failure {
     Refused,
     /// Worker 没起来、崩溃或已被终止，实例不能再用。
     Gone,
+    Timeout,
 }
 
 struct Answer {
@@ -40,6 +43,7 @@ struct Link {
     worker: Worker,
     waiting: Waiting,
     next: Cell<u32>,
+    closed: Cell<bool>,
     ready: RefCell<Option<oneshot::Receiver<Reply>>>,
     _message: Closure<dyn FnMut(MessageEvent)>,
     _error: Closure<dyn FnMut(web_sys::Event)>,
@@ -98,6 +102,7 @@ impl Link {
             worker,
             waiting,
             next: Cell::new(READY + 1),
+            closed: Cell::new(false),
             ready: RefCell::new(Some(receiver)),
             _message: message,
             _error: error,
@@ -106,12 +111,30 @@ impl Link {
 
     async fn ready(&self) -> Result<(), Failure> {
         let receiver = self.ready.borrow_mut().take().ok_or(Failure::Gone)?;
-        receiver.await.unwrap_or(Err(Failure::Gone)).map(|_| ())
+        self.receive(READY, receiver, 10_000).await.map(|_| ())
+    }
+
+    async fn receive(&self, id: u32, receiver: oneshot::Receiver<Reply>, timeout_ms: u32) -> Reply {
+        match select(receiver, TimeoutFuture::new(timeout_ms)).await {
+            Either::Left((reply, _)) => reply.unwrap_or(Err(Failure::Gone)),
+            Either::Right((_, _)) => {
+                self.waiting.borrow_mut().remove(&id);
+                self.close();
+                Err(Failure::Timeout)
+            }
+        }
     }
 
     async fn call(&self, op: &str, args: Object, transfer: &Array) -> Reply {
+        if self.closed.get() {
+            return Err(Failure::Gone);
+        }
         let id = self.next.get();
-        self.next.set(id + 1);
+        let Some(next) = id.checked_add(1) else {
+            self.close();
+            return Err(Failure::Gone);
+        };
+        self.next.set(next);
         let (sender, receiver) = oneshot::channel();
         self.waiting.borrow_mut().insert(id, sender);
         let message = Object::new();
@@ -127,12 +150,15 @@ impl Link {
             return Err(Failure::Gone);
         }
         // 发送端被丢弃说明 Worker 已被终止。
-        receiver.await.unwrap_or(Err(Failure::Gone))
+        self.receive(id, receiver, if op == "open" { 60_000 } else { 10_000 }).await
     }
 
     /// 终止 Worker：在途 KDF 和已解密的库随它的内存一起丢弃，等待中的请求全部落空。
     fn close(&self) {
+        self.closed.set(true);
         self.worker.terminate();
+        self.worker.set_onmessage(None);
+        self.worker.set_onerror(None);
         self.waiting.borrow_mut().clear();
     }
 }
@@ -198,6 +224,10 @@ impl VaultSession {
                 Failure::Gone => {
                     s.lock();
                     "WORKER_FAILED".to_owned()
+                }
+                Failure::Timeout => {
+                    s.lock();
+                    "WORKER_TIMEOUT".to_owned()
                 }
             })
         })
@@ -314,10 +344,11 @@ impl VaultSession {
                     Ok(s.ticket())
                 }
                 Err(failure) => {
-                    s.link.take().inspect(|link| link.close());
+                    s.lock();
                     Err(match failure {
                         Failure::Refused => "UNLOCK_FAILED".to_owned(),
                         Failure::Gone => "WORKER_FAILED".to_owned(),
+                        Failure::Timeout => "WORKER_TIMEOUT".to_owned(),
                     })
                 }
             }

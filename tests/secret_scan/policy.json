@@ -873,15 +873,15 @@
     },
     {
       "path": "tests/nsh_candidate/rust/Cargo.toml",
-      "sha256": "83988ceeeeb24031a66aea05103d580426cdc089c5409f98c4bb9b78dc5a16c7",
+      "sha256": "bf27436455cde2c39f8ceabae65146a53bf99f431ce07d2ffc2645ffb5dbc2b2",
       "rules": ["HexHighEntropyString"],
       "reason": "K091审查修订：唯一熵命中为公开NSH v0.6.1完整Git rev，与K090固定提交及Cargo解析source逐一核对，无凭据。"
     },
     {
       "path": "tests/nsh_candidate/rust/Cargo.lock",
-      "sha256": "e783281d8ef7c50e866d580c0dcf2012f7552c27dcc5a3652478e219246f85cc",
+      "sha256": "79a8208d6edf9216d6ea3c69e116b2470c63b46591098c3d825921ec9b7f9279",
       "rules": ["HexHighEntropyString"],
-      "reason": "K093 Web bridge沿用公开NSH固定Git来源与registry校验和；新增futures-channel 0.3.34、web-sys 0.3.106，其本机归档SHA-256与锁定checksum核对，无凭据或私有来源。"
+      "reason": "K093 Web bridge沿用公开NSH固定Git来源与registry校验和；新增futures-channel 0.3.34、web-sys 0.3.106，其本机归档SHA-256与锁定checksum核对，无凭据或私有来源。；K093超时新增gloo-timers 0.4.1，并将futures-util 0.3.34提升为直接依赖，归档SHA-256与锁定checksum一致。"
     },
     {
       "path": "tests/secret_scan/tests/test_gate.py",
