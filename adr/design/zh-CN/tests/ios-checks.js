@@ -11,8 +11,8 @@ window.runKeexIosChecks = function runKeexIosChecks() {
   if(modal().open)click('[data-action="dismiss"]');
   choose('password');
   check('页面中文',document.documentElement.lang==='zh-CN');
-  check('五项导航顺序',[...document.querySelectorAll('#tabs span')].map(x=>x.textContent).join('、')==='密码、验证、证件、银行、设置');
-  for(const [id,label] of [['password','密码'],['verify','验证'],['identity','证件'],['bank','银行'],['settings','设置']]){
+  check('五项导航顺序',[...document.querySelectorAll('#tabs span')].map(x=>x.textContent).join('、')==='密码、验证、证件、金融、设置');
+  for(const [id,label] of [['password','密码'],['verify','验证'],['identity','证件'],['bank','金融'],['settings','设置']]){
     click(`[data-tab="${id}"]`);
     let guard=20;while(!document.getElementById('back').disabled&&guard-->0)click('#back');
     check(`${label}根页面`,document.querySelector('#screen h1').textContent===label);

@@ -654,6 +654,14 @@
       "reason": "iOS合成交互稿的scene、passkey状态与界面文案；仅模拟流程，没有系统凭据接入。"
     },
     {
+      "path": "adr/design/zh-CN/ios.js",
+      "sha256": "20e08852e53963505ed127fe6b52e8a2c52e26d874bca07ee2b8d59548a2425a",
+      "rules": [
+        "KeywordDetector"
+      ],
+      "reason": "沿用已登记的 iOS 合成文案；本版差异仅金融导航及两个提醒专项链接，未新增凭据。"
+    },
+    {
       "path": "tests/fixtures/kdbx/generate.py",
       "sha256": "37c7a20ef10ddb5340b1bdf93ac35706f1278bcb2277d6a7348b22c809ea417f",
       "rules": [

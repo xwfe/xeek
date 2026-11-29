@@ -30,6 +30,8 @@ python3 -m http.server 5173 --bind 127.0.0.1 --directory adr/design/zh-CN
 
 打开本机 5173 端口；iOS 专项稿为 `/ios.html`。原型只有演示数据，不具备加密或系统凭据能力。设计说明见 [设计基准](adr/design/README.md)。
 
+金融与提醒专项设计：[交互原型](adr/design/zh-CN/reminders.html) · [实施计划](adr/REMINDER_PLAN.md)。
+
 ## 使用边界
 
 只用合成资料开发；不要向原型输入真实秘密。KDBX 是唯一权威库；同步和浏览器缓存不是备份。各端能力与真实数据准入必须按 [验收标准](adr/ACCEPTANCE.md) 和 [真实数据规则](adr/REAL_DATA_RULES.md) 分别通过。

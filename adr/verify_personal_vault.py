@@ -45,7 +45,7 @@ def main() -> None:
             task_ids.append(cells[1])
             require(cells[1] not in graph, f'重复任务：{cells[1]}')
             graph[cells[1]] = re.findall(r'K\d{3}', cells[3])
-    require(task_ids == [f'K{i:03}' for i in range(1, 97)], '主任务编号应连续且唯一：K001–K096')
+    require(task_ids == [f'K{i:03}' for i in range(1, 106)], '主任务编号应连续且唯一：K001–K105')
     validate_graph(graph)
     # 任务可以正常推进；不再用方案初稿的“全部 TODO”断言阻止真实状态更新。
     require('evidence/K068.md' in tasks_text and 'evidence/K069.md' in tasks_text,

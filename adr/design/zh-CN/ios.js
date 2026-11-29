@@ -21,7 +21,7 @@ const NAV = [
   {id:'password',label:'密码'},
   {id:'verify',label:'验证'},
   {id:'identity',label:'证件'},
-  {id:'bank',label:'银行'},
+  {id:'bank',label:'金融'},
   {id:'settings',label:'设置'},
 ];
 const state={tab:'password',stacks:Object.fromEntries(NAV.map(x=>[x.id,[{scene:x.id}]])),version:18,scope:'appfolder',theme:'dark',revealedFields:new Set(),returnFocus:null,
@@ -57,7 +57,7 @@ function overview(scene){
   return heading('设置','当前设备与密码库，分别管理')+
     group(row('同步与备份','尚未配置 · WebDAV / OneDrive','sync','sync')+row('系统密码与验证','自动填充、通行密钥与动态口令','system','verify')+row('密码库与高级信息','KDBX 4.1 · 演示文件','advanced','password'))+
     group(row('回收站','恢复与永久删除的边界','trash','file')+row('解锁与隐私','主密码、设备认证与授权期限','locked','password')+row('查看系统请求流程','密码选择、创建与使用通行密钥','ext-password','key'))+
-    notice('此处不显示假开关。系统提供者和云同步状态应由真实平台探针确认。');
+    '<a class="secondary" href="reminders.html">提醒中心与通知渠道（专项预览）</a>'+notice('此处不显示假开关。系统提供者和云同步状态应由真实平台探针确认。');
 }
 function detail(kind='login'){
   const names={login:'开发账户',passkey:'通行密钥',otp:'动态口令',ssh:'SSH 密钥',identity:'证件详情',bank:'银行卡详情',note:'安全备注'};
@@ -68,7 +68,7 @@ function detail(kind='login'){
   else if(kind==='ssh')content=group(field('密钥类型','Ed25519 · 示例')+field('私钥','DEMO-NOT-A-KEY',true))+notice('手机端保管 SSH 密钥。桌面端另接 KeeAgent 数据兼容与 SSH 代理，不承诺手机为任意 App 提供常驻代理。');
   else if(kind==='identity'||kind==='bank')content=group(field(kind==='bank'?'持卡人':'持有人','演示用户',true)+field(kind==='bank'?'完整卡号':'证件号码','DEMO-0000-0000',true)+field('有效期','2030年12月 · 示例'));
   else content=group(field('账户',entry?esc(entry.user):'user@example.invalid')+field(kind==='note'?'备注':'密码','DEMO-only-not-a-secret',true)+field('网站','example.invalid'))+((!entry||entry.capability==='passkey')?secondary('关联通行密钥','passkey-detail'):'');
-  return heading(entry?esc(entry.title):(names[kind]||'条目详情'),'合成条目 · 不包含真实秘密')+content+`<div class="entry-actions">${secondary('编辑条目','editor')}${secondary('更多操作','item-actions')}</div>`+group(row('高级属性','自定义字段、保护标志与协议信息','advanced','settings')+row('附件与历史','演示文件 · 保留历史引用','attachments','file'));
+  return heading(entry?esc(entry.title):(names[kind]||'条目详情'),'合成条目 · 不包含真实秘密')+content+`<div class="entry-actions">${secondary('编辑条目','editor')}${secondary('更多操作','item-actions')}</div>`+group(row('高级属性','自定义字段、保护标志与协议信息','advanced','settings')+row('附件与历史','演示文件 · 保留历史引用','attachments','file'))+'<a class="secondary" href="reminders.html">管理资料提醒（专项预览）</a>';
 }
 
 function catalogue(scene){

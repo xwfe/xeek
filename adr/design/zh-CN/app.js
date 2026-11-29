@@ -30,7 +30,7 @@ const NAV = [
   {id:'password', label:'密码', description:'把常用账户与重要信息，留在自己手中。'},
   {id:'verify', label:'验证', description:'动态口令、通行密钥与 SSH 密钥，各归其位。'},
   {id:'identity', label:'证件', description:'妥善收好证件信息，及时留意有效期限。'},
-  {id:'bank', label:'银行', description:'集中管理卡片与账户，敏感号码默认隐藏。'},
+  {id:'bank', label:'金融', description:'集中管理金融账户、卡片与订阅，敏感号码默认隐藏。'},
   {id:'settings', label:'设置', description:'密码库、设备保护和同步方式，由你决定。'},
 ];
 const TYPE = {login:'登录信息',note:'安全备注',totp:'动态口令',passkey:'通行密钥',recovery:'恢复码',ssh:'SSH 密钥',identity:'证件',bank:'银行卡'};
@@ -98,11 +98,11 @@ function detailMarkup(entry,kind) {
   else if(kind==='identity') content=`<p class="detail-section-label">证件信息</p>${field(entry,'name','持有人','演示用户',true)}${field(entry,'number','证件号码','DEMO-0000-0000',true)}${field(entry,'expiry','有效期至','2030年12月31日（示例）')}<div class="document-preview">${icon('identity')}<span>证件附件<small>尚未添加 · 此原型不接受文件</small></span></div><div class="notice">证件照片与号码仅用于个人保管，不等同于官方电子证件或在线身份认证。</div>`;
   else if(kind==='bank') content=`<div class="bank-preview"><p>演示银行 · ${entry.id==='debit'?'借记卡':'信用卡'}</p><strong>•••• •••• ${entry.id==='debit'?'0000':'1111'}</strong><small>演示卡片 · 非支付工具</small></div>${field(entry,'name','持卡人','演示用户',true)}${field(entry,'number','卡号','DEMO-CARD-NUMBER',true)}${field(entry,'expiry','有效期','12 / 30（示例）')}<div class="notice">CVV 与支付 PIN 不默认要求保存。卡片信息仅用于保管，不提供转账、支付或余额查询。</div>`;
   else content=`<p class="detail-section-label">安全备注</p>${field(entry,'note','内容','此处是家庭网络配置的合成演示说明。',true)}<div class="notice">真实内容使用 KDBX 受保护字段保存，列表不直接展开敏感备注。</div>`;
-  return `<aside class="detail" aria-label="条目详情"><div class="detail-top"><span class="entry-icon ${entry.tone}">${mark(entry)}</span><div class="detail-heading"><h2>${escapeHtml(entry.title)}</h2><p>${escapeHtml(entry.group)} · ${TYPE[kind]}</p></div><button class="icon-button detail-close" data-action="close-detail" aria-label="关闭条目详情">${icon('close')}</button></div><div class="detail-body">${content}</div><div class="detail-footer"><span>演示条目 · 未接入真实密码库</span><button class="text-button" data-action="info" data-topic="history">历史记录</button></div></aside>`;
+  return `<aside class="detail" aria-label="条目详情"><div class="detail-top"><span class="entry-icon ${entry.tone}">${mark(entry)}</span><div class="detail-heading"><h2>${escapeHtml(entry.title)}</h2><p>${escapeHtml(entry.group)} · ${TYPE[kind]}</p></div><button class="icon-button detail-close" data-action="close-detail" aria-label="关闭条目详情">${icon('close')}</button></div><div class="detail-body">${content}<p class="detail-section-label">提醒</p><a class="secondary full" href="reminders.html">管理资料提醒（专项预览）</a></div><div class="detail-footer"><span>演示条目 · 未接入真实密码库</span><button class="text-button" data-action="info" data-topic="history">历史记录</button></div></aside>`;
 }
 function settingsMarkup() {
   const group=(title,items)=>`<section class="settings-group"><h2>${title}</h2>${items.map(([key,name,desc,status,ico])=>`<button class="setting-row" data-action="${key==='theme'?'theme':'info'}" data-topic="${key}">${icon(ico)}<span class="setting-copy"><strong>${name}</strong><small>${desc}</small></span><span class="setting-state">${status}</span>${icon('arrow')}</button>`).join('')}</section>`;
-  return `<div class="settings-layout"><div>${group('密码库与数据',[
+  return `<div class="settings-layout"><div><section class="settings-group"><h2>提醒与通知</h2><a class="secondary full" href="reminders.html">提醒中心与通知渠道（专项预览）</a></section>${group('密码库与数据',[
     ['vault','管理密码库','打开、创建与切换 KDBX 文件','演示模式','password'],
     ['sync','同步与备份','先保存到本机，再确认远端同步','未配置','sync'],
     ['export','导入与导出','优先使用加密 KDBX 备份','尚未接入','download'],

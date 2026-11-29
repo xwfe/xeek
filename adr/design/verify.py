@@ -30,7 +30,7 @@ def main() -> None:
     navigation = re.search(r'const NAV = \[(.*?)\n\];', script, re.S)
     assert navigation is not None
     labels = re.findall(r"label:'([^']+)'", navigation.group(1))
-    assert labels == ['密码', '验证', '证件', '银行', '设置'], labels
+    assert labels == ['密码', '验证', '证件', '金融', '设置'], labels
     assert not re.search(r'\b(?:fetch|XMLHttpRequest|localStorage|sessionStorage)\b', script)
 
     # 校验本次编写的 Markdown 链接；原始导出不参与文档改写规则。
@@ -48,7 +48,7 @@ def main() -> None:
 
     tasks_text = (root / 'adr/TASKS.md').read_text()
     task_rows = re.findall(r'^\| (K\d{3}) \|[^\n]+$', tasks_text, re.M)
-    assert task_rows == [f'K{i:03}' for i in range(1, 97)], task_rows
+    assert task_rows == [f'K{i:03}' for i in range(1, 106)], task_rows
     dependencies: dict[str, list[str]] = {}
     for line in tasks_text.splitlines():
         columns = [column.strip() for column in line.split('|')]

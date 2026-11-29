@@ -27,7 +27,7 @@ def main() -> None:
     nav = re.search(r'const NAV = \[(.*?)\n\];', script, re.S)
     assert nav
     labels = re.findall(r"label:'([^']+)'", nav.group(1))
-    assert labels == ['密码', '验证', '证件', '银行', '设置'], labels
+    assert labels == ['密码', '验证', '证件', '金融', '设置'], labels
     assert not re.search(r'\b(?:fetch|XMLHttpRequest|localStorage|sessionStorage)\b', script)
     assert 'https://' not in (preview / 'ios.css').read_text()
 

@@ -11,6 +11,7 @@ CHECKS = (
     ("设计与主任务", ("adr/design/verify.py",)),
     ("移动专项文档", ("adr/design/verify_ios.py",)),
     ("个人保险柜计划", ("adr/verify_personal_vault.py",)),
+    ("提醒专项设计", ("adr/design/verify_reminders.py",)),
     ("合成领域契约", ("-m", "unittest", "discover",
                     "-s", "tests/vault_domain", "-p", "test_contract.py")),
 )
@@ -27,7 +28,7 @@ def main() -> int:
         )
         if result.returncode:
             return result.returncode
-    print("4 组基线检查通过；不代表生产或平台能力验收。")
+    print("5 组基线检查通过；不代表生产或平台能力验收。")
     return 0
 
 
