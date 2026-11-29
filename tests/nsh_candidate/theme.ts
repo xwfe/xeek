@@ -1,4 +1,4 @@
-import { colorScheme } from "nsh";
+import { colorScheme, windowSize } from "nsh";
 
 // 颜色取自 adr/design/zh-CN/styles.css 的深浅两套语义变量。
 const dark = {
@@ -11,3 +11,9 @@ const light = {
 };
 
 export const palette = () => (colorScheme() === "dark" ? dark : light);
+
+export const layout = () => ({
+  sidebar: windowSize().width >= 720,
+  columns: windowSize().width >= 1100,
+  inset: windowSize().width >= 720 ? 24 : 16,
+});

@@ -4,7 +4,7 @@ import { VaultSession } from "keex/vault";
 import { palette } from "./theme";
 import { Button, Card, fieldFocus, fieldStyle, Row } from "./ui";
 
-export function VaultPanel(props: { controls?: boolean; onAudit?: (code: string) => void } = {}) {
+export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAudit?: (code: string) => void } = {}) {
   const session = new VaultSession();
   const password = signal("");
   const query = signal("");
@@ -111,6 +111,8 @@ export function VaultPanel(props: { controls?: boolean; onAudit?: (code: string)
   const statusColor = () => /^(错误|[A-Z_]+$)/.test(status()) ? palette().warning
     : /中$|待解锁$/.test(status()) ? palette().muted : palette().accent;
   return <View style={{ gap: 12 }}>
+    <View style={{ flexDirection: props.columns ? "row" : "column", gap: 20 }}>
+    <View style={{ flex: props.columns ? 1 : undefined, gap: 12 }}>
     <Card title="密码库">
       <View style={{ flexDirection: "row", padding: 3, borderRadius: 10, backgroundColor: palette().raised }}>
         <View testID="sample-baseline" role="button" accessibilityState={{ selected: sample() === "baseline" }} activeStyle={{ opacity: 0.6 }} accessibilityLabel="基础库" onPress={() => selectSample("baseline")} style={{ flex: 1, minHeight: 36, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: sample() === "baseline" ? palette().surface : "transparent" }}>
@@ -175,6 +177,8 @@ export function VaultPanel(props: { controls?: boolean; onAudit?: (code: string)
         <Button testID="next-page" label="下一页" kind="ghost" grow onPress={() => run(async () => { offset += pageSize(); await page(); })} />
       </Row>
     </Card>
+    </View>
+    <View style={{ flex: props.columns ? 1 : undefined, gap: 12 }}>
     <Card title="首条用户名">
       <Input testID="field" value={value()} onChange={({ value: text }) => value.set(text)} placeholder="读取后可编辑" accessibilityLabel="用户名" autoCapitalize="none" autoCorrect={false} style={fieldStyle()} focusStyle={fieldFocus()} />
       <Row>
@@ -220,6 +224,8 @@ export function VaultPanel(props: { controls?: boolean; onAudit?: (code: string)
       </Row>
       {timing() ? <Text style={{ fontSize: 11, color: palette().muted }}>{timing()}</Text> : null}
     </Card>
+    </View>
+    </View>
     {props.controls && <Card title="生命周期与剪贴板实验">
       <Row>
         {["unlock", "read", "page", "save", "copy"].map(kind => <Button testID={`race-${kind}`} label={`屏障 ${kind}`} kind="quiet" grow onPress={() => startRace(kind)} />)}

@@ -131,6 +131,8 @@ python3.12 -B tests/nsh_candidate/inventory.py "$HOME/nsh-k090"
 
 ## K093 Web Chrome 切片复现
 
+实验 UI 已对齐金融/提醒设计：五导航采用本地 Canvas 图标加文字（保留 tab-3），小于 720 底栏、720–1099 侧栏单列、1100 起侧栏双栏；验证/证件/金融分类及设置均诚实标示“未接入”，不代表相关功能已实现。
+
 当前 Web 实现与结果见 [K093](../../adr/evidence/K093.md)：NSH Web VaultSession 经同源 Worker bridge 请求 K070 核心；原生实现单列 native.rs。只验证 Linux Chrome 156 headless，K093 为 DOING，不是生产 writer 或 Web 完整验收。需要固定 NSH CLI、wasm-bindgen **0.2.129**、wasm32 target、用户级 LLVM 与 tests/web_storage 的锁定 Node 依赖。
 
 在仓库根运行（OUT 必须尚不存在）：
