@@ -6,7 +6,7 @@ import { Button, Card, fieldFocus, fieldStyle, Row } from "./ui";
 import { EntryDetail } from "./EntryDetail";
 import { GlobalSearch } from "./GlobalSearch";
 
-export function VaultPanel(props: { controls?: boolean; columns?: boolean; active?: boolean; globalSearch?: boolean; closeSearch?: () => void; openPassword?: () => void; onAudit?: (code: string) => void } = {}) {
+export function VaultPanel(props: { controls?: boolean; columns?: boolean; active?: boolean; globalSearch?: boolean; closeSearch?: () => void; openPassword?: () => void; onAudit?: (code: string) => void; lockRequest?: number; onClearUi?: () => void } = {}) {
   const session = new VaultSession();
   const password = signal("");
   const query = signal("");
@@ -215,6 +215,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     value.set("");
   }
   function clearUi() {
+    props.onClearUi?.();
     uiEpoch++;
     clearDetail();
     clearGlobal();
@@ -232,6 +233,11 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     session.lock();
     clearUi();
   }
+  let lastLockRequest = props.lockRequest ?? 0;
+  effect(() => {
+    const request = props.lockRequest ?? 0;
+    if (request !== lastLockRequest) { lastLockRequest = request; lock(); }
+  });
   function selectSample(name: string) {
     previousTicket = ticket;
     previousEntry = selected;
