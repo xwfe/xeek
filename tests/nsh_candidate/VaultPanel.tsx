@@ -42,6 +42,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
   let previousEntry = "";
   let ticket: { binding: number; epoch: number } | undefined;
   let selected = "";
+  let editorEpoch = 0;
   let offset = 0;
   let uiEpoch = 0;
   const pageSize = () => sample() === "baseline" ? 2 : 50;
@@ -122,7 +123,6 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
   function openDetail(row: { id: string; title: string }) {
     clearDetail();
     if (props.globalSearch) props.openPassword?.();
-    if (!props.globalSearch) selected = row.id;
     detail.set(row);
   }
   function closeDetail() {
@@ -193,20 +193,27 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     }
   }
   async function page() {
+    setEditorTarget("");
     if (!ticket) return;
     clearDetail();
     const epoch = uiEpoch;
+    const editor = editorEpoch;
     status.set("加载中");
     const started = Date.now();
     const result = await session.page(ticket, query(), offset, pageSize());
     const bridge = Date.now() - started;
-    if (epoch !== uiEpoch) return;
+    if (epoch !== uiEpoch || editor !== editorEpoch) return;
     rows.set(result.rows);
-    selected = result.rows[0]?.id ?? "";
+    setEditorTarget(result.rows[0]?.id ?? "");
     retainedTicket = ticket;
     retainedEntry = selected;
     timing.set(`计时 ${sample()} offset=${offset} core_ms=${result.coreMs.toFixed(3)} bridge_ms=${bridge}`);
     status.set(result.rows.length ? "摘要已加载" : "无匹配摘要");
+  }
+  function setEditorTarget(entry: string) {
+    editorEpoch++;
+    selected = entry;
+    value.set("");
   }
   function clearUi() {
     uiEpoch++;
@@ -215,9 +222,8 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     globalMessage.set("先解锁密码库");
     ticket = undefined;
     unlocked.set(false);
-    selected = "";
+    setEditorTarget("");
     rows.set([]);
-    value.set("");
     password.set("");
     timing.set("");
     status.set("已锁库");
@@ -358,16 +364,18 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
         <Button testID="read" label="读取" kind="ghost" grow onPress={() => run(async () => {
       if (!ticket || !selected) return;
       const epoch = uiEpoch;
+      const editor = editorEpoch;
       const field = await session.readField(ticket, selected, "UserName");
-      if (epoch !== uiEpoch) return;
+      if (epoch !== uiEpoch || editor !== editorEpoch) return;
       value.set(field);
       status.set("单字段已读取");
     })} />
         <Button testID="edit" label="修改" kind="primary" grow onPress={() => run(async () => {
       if (!ticket || !selected) return;
       const epoch = uiEpoch;
+      const editor = editorEpoch;
       await session.setUsername(ticket, selected, value());
-      if (epoch !== uiEpoch) return;
+      if (epoch !== uiEpoch || editor !== editorEpoch) return;
       status.set("单字段已修改");
     })} />
       </Row>
