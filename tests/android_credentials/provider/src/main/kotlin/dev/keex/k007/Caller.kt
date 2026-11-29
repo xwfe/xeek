@@ -6,7 +6,7 @@ import java.security.MessageDigest
 /** 来源只取系统给的事实：包名、签名证书，以及可信浏览器报的网页地址。 */
 sealed interface Caller {
     data class App(val packageName: String, val certificate: String) : Caller
-    data class Web(val host: String) : Caller
+    data class Web(val origin: String) : Caller
 }
 
 /** 构建时写死的可信浏览器，每项是“包名:签名证书 SHA-256”。 */
@@ -19,6 +19,5 @@ fun fingerprint(signing: SigningInfo): String? {
     return MessageDigest.getInstance("SHA-256").digest(current).joinToString("") { "%02x".format(it) }
 }
 
-/** 网页来源只认 https；主机之后带的端口、路径原样留着，由核心按整串比对，对不上就没有候选。 */
-fun webCaller(origin: String): Caller.Web? =
-    if (origin.startsWith("https://")) Caller.Web(origin.removePrefix("https://").lowercase()) else null
+/** 原文交给 Rust 的统一 URL 策略判断，平台壳不提前解码或去掉端口。 */
+fun webCaller(origin: String): Caller.Web = Caller.Web(origin)

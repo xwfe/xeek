@@ -56,14 +56,13 @@ struct Refusal: Error {
     let reason: String
 }
 
-/// 系统给的服务标识里，只有纯 https 主机名才拿去查库：http、带端口或带用户信息的一律不认。
-func webHost(_ service: ASCredentialServiceIdentifier) -> String? {
+/// 保留系统来源原文，由 Rust 统一校验；domain 类型只补 https scheme。
+func webOrigin(_ service: ASCredentialServiceIdentifier) -> String? {
     switch service.type {
     case .domain:
-        return service.identifier.isEmpty || service.identifier.contains(where: { "/:@".contains($0) }) ? nil : service.identifier.lowercased()
+        return service.identifier.isEmpty || service.identifier.contains(where: { "/:@".contains($0) }) ? nil : "https://\(service.identifier)"
     case .URL:
-        guard let url = URLComponents(string: service.identifier), url.scheme == "https", url.port == nil, url.user == nil, let host = url.host, !host.isEmpty else { return nil }
-        return host.lowercased()
+        return service.identifier
     default:
         return nil
     }
@@ -228,13 +227,13 @@ final class ProviderController: ASCredentialProviderViewController {
 
     /// 候选只有标题和用户名。密码和签名要等用户点了某一条，再按这次请求重新查库。
     private func list(_ services: [ASCredentialServiceIdentifier], passkey: ASPasskeyCredentialRequestParameters?, vault: Vault) throws {
-        let hosts = services.compactMap(webHost)
-        for host in hosts {
-            for login in try vault.logins(host: host) {
+        let origins = services.compactMap(webOrigin)
+        for origin in origins {
+            for login in try vault.logins(origin: origin) {
                 choose("密码：\(login.title)（\(login.username)）") { [weak self] in
                     guard let self, let vault = Session.current() else { return }
                     do {
-                        self.complete(try self.password(host: host, record: login.id, vault: vault), "list")
+                        self.complete(try self.password(origin: origin, record: login.id, vault: vault), "list")
                     } catch {
                         self.refuse(error)
                     }
@@ -297,14 +296,14 @@ final class ProviderController: ASCredentialProviderViewController {
     // MARK: 取凭据
 
     private func password(_ service: ASCredentialServiceIdentifier, record: String?, vault: Vault) throws -> ASPasswordCredential {
-        guard let host = webHost(service), let record else { throw Refusal(code: .credentialIdentityNotFound, reason: "service is not a plain https host: \(describe([service]))") }
-        return try password(host: host, record: record, vault: vault)
+        guard let origin = webOrigin(service), let record else { throw Refusal(code: .credentialIdentityNotFound, reason: "service is not a plain https host: \(describe([service]))") }
+        return try password(origin: origin, record: record, vault: vault)
     }
 
-    /// 不信系统索引和界面上的旧列表：按这次的主机名重新查候选，条目还在才取密码。
-    private func password(host: String, record: String, vault: Vault) throws -> ASPasswordCredential {
-        guard let login = try vault.logins(host: host).first(where: { $0.id == record }) else {
-            throw Refusal(code: .credentialIdentityNotFound, reason: "record \(record) is not a candidate for \(host)")
+    /// 不信系统索引和界面上的旧列表：按这次的来源重新查候选，条目还在才取密码。
+    private func password(origin: String, record: String, vault: Vault) throws -> ASPasswordCredential {
+        guard let login = try vault.logins(origin: origin).first(where: { $0.id == record }) else {
+            throw Refusal(code: .credentialIdentityNotFound, reason: "record \(record) is not a candidate for \(origin)")
         }
         return ASPasswordCredential(user: login.username, password: try vault.field(entry: record, name: "Password"))
     }

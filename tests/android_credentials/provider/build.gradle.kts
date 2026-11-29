@@ -33,3 +33,14 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 dependencies {
     implementation("androidx.credentials:credentials:1.3.0")
 }
+
+tasks.register<JavaExec>("testWebCaller") {
+    dependsOn("compileDebugUnitTestKotlin")
+    classpath = files(
+        layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
+        layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
+        layout.buildDirectory.dir("intermediates/javac/debug/compileDebugJavaWithJavac/classes"),
+        configurations.named("debugUnitTestRuntimeClasspath"),
+    )
+    mainClass.set("dev.keex.k007.WebCallerTest")
+}

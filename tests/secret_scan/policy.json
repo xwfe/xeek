@@ -879,9 +879,9 @@
     },
     {
       "path": "tests/nsh_candidate/rust/Cargo.lock",
-      "sha256": "79a8208d6edf9216d6ea3c69e116b2470c63b46591098c3d825921ec9b7f9279",
+      "sha256": "0504972f1b8f5d69b8f884ff65cb51269ebf1c98bfa70e28410a06859778fb7f",
       "rules": ["HexHighEntropyString"],
-      "reason": "K093 Web bridge沿用公开NSH固定Git来源与registry校验和；新增futures-channel 0.3.34、web-sys 0.3.106，其本机归档SHA-256与锁定checksum核对，无凭据或私有来源。；K093超时新增gloo-timers 0.4.1，并将futures-util 0.3.34提升为直接依赖，归档SHA-256与锁定checksum一致。"
+      "reason": "K007 URL策略叠加K093超时：为keex-wasm-core默认依赖补url边，保留gloo-timers 0.4.1及futures-util直接依赖；registry版本、checksum和公开NSH来源与两侧已审查锁文件逐一不变，无凭据或私有来源。"
     },
     {
       "path": "tests/nsh_candidate/windows_host/Cargo.toml",

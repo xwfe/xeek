@@ -1,6 +1,6 @@
 //! 原生的壳：C ABI，给 Dart FFI 和 Swift 用。约定：返回 0 成功；失败时 keex_last_error 给出原因。
 //! 指针都由调用方保证有效；这里只有合成数据的实验，不是生产接口。
-use crate::core::{kdf_memory_bytes, Caller, Login, Vault};
+use crate::core::{https_host, kdf_memory_bytes, Caller, Login, Vault};
 use std::{
     cell::RefCell,
     ffi::{c_char, CStr, CString},
@@ -109,13 +109,13 @@ pub unsafe extern "C" fn keex_kdf_memory_bytes(data: *const u8, length: usize) -
     kdf_memory_bytes(slice::from_raw_parts(data, length))
 }
 
-/// 这个网站主机名能用的登录候选，JSON：ID、标题、用户名。密码不在里面，选中后用 keex_vault_field 取。
+/// 原始 https 来源能用的登录候选，JSON：ID、标题、用户名。密码不在里面，选中后用 keex_vault_field 取。
 ///
 /// # Safety
 /// 指针要求同上。返回的字符串用 keex_string_free 释放。
 #[no_mangle]
-pub unsafe extern "C" fn keex_vault_web_logins(vault: *const Vault, host: *const c_char) -> *mut c_char {
-    guarded_text(|| Ok(logins_json((*vault).logins(&Caller::Web { host: text(host)? }))))
+pub unsafe extern "C" fn keex_vault_web_logins(vault: *const Vault, origin: *const c_char) -> *mut c_char {
+    guarded_text(|| Ok(logins_json((*vault).logins(&Caller::Web { origin: text(origin)? }))))
 }
 
 /// # Safety
@@ -142,8 +142,9 @@ pub unsafe extern "C" fn keex_vault_identities(vault: *const Vault) -> *mut c_ch
         for entry in vault.live_entries() {
             let id = entry.id().to_string();
             let hosts = entry.fields.keys().filter(|key| *key == "URL" || key.starts_with("KP2A_URL")).filter_map(|key| entry.get(key));
-            for host in hosts.filter_map(|url| url.strip_prefix("https://")?.split(['/', '?', '#']).next()).map(str::to_lowercase) {
-                if let Some(login) = vault.logins(&Caller::Web { host: &host }).into_iter().find(|login| login.id == id) {
+            for origin in hosts {
+                let Some(host) = https_host(origin) else { continue };
+                if let Some(login) = vault.logins(&Caller::Web { origin }).into_iter().find(|login| login.id == id) {
                     passwords.push(serde_json::json!({"id": id, "host": host, "username": login.username}));
                 }
             }
@@ -270,7 +271,7 @@ mod tests {
             assert_eq!((&passwords[0]["host"], &passwords[0]["username"]), (&json!("login.example.com"), &json!("user")));
             assert!(passwords[0].get("password").is_none());
 
-            let logins = json(keex_vault_web_logins(&vault, c"login.example.com".as_ptr()));
+            let logins = json(keex_vault_web_logins(&vault, c"https://login.example.com".as_ptr()));
             assert_eq!(logins[0]["id"], passwords[0]["id"]);
             let id = CString::new(logins[0]["id"].as_str().unwrap()).unwrap();
             let password = keex_vault_field(&vault, id.as_ptr(), c"Password".as_ptr());

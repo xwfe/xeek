@@ -63,8 +63,8 @@ pub extern "system" fn Java_dev_keex_experiment_NativeCore_appLogins<'a>(mut env
 }
 
 #[no_mangle]
-pub extern "system" fn Java_dev_keex_experiment_NativeCore_webLogins<'a>(mut env: JNIEnv<'a>, _: JClass, handle: jlong, host: JString) -> JString<'a> {
-    text(&mut env, |env| Ok(logins(handle, &Caller::Web { host: &string(env, &host)? })))
+pub extern "system" fn Java_dev_keex_experiment_NativeCore_webLogins<'a>(mut env: JNIEnv<'a>, _: JClass, handle: jlong, origin: JString) -> JString<'a> {
+    text(&mut env, |env| Ok(logins(handle, &Caller::Web { origin: &string(env, &origin)? })))
 }
 
 #[no_mangle]

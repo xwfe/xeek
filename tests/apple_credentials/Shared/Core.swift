@@ -59,7 +59,7 @@ final class Vault {
     }
 
     func identities() throws -> Identities { try decode(keex_vault_identities(handle)) }
-    func logins(host: String) throws -> [Candidate] { try decode(keex_vault_web_logins(handle, host)) }
+    func logins(origin: String) throws -> [Candidate] { try decode(keex_vault_web_logins(handle, origin)) }
     func field(entry: String, name: String) throws -> String { try text(keex_vault_field(handle, entry, name)) }
 
     func passkeys(origin: String, request: String) throws -> [Candidate] { try decode(keex_vault_passkeys(handle, origin, request)) }

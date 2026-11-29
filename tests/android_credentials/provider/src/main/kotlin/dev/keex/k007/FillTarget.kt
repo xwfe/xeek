@@ -75,7 +75,7 @@ fun fillTarget(context: Context, structure: AssistStructure): FillTarget? {
     val certificate = certificate(context.packageManager, packageName) ?: return null
     val origin = found.origins.single()
     val caller = if (origin != null && "$packageName:$certificate" in trustedBrowsers) {
-        webCaller(origin) ?: return null
+        webCaller(origin)
     } else {
         Caller.App(packageName, certificate)
     }

@@ -5,6 +5,7 @@ use keepass::{
     db::{fields, EntryId, EntryRef},
     Database, DatabaseKey,
 };
+use url::Url;
 
 fn database_key(password: &str, keyfile: Option<&[u8]>) -> Result<DatabaseKey, String> {
     let mut key = DatabaseKey::new();
@@ -71,8 +72,8 @@ pub struct EntrySummary {
 pub enum Caller<'a> {
     /// 原生 App：包名和签名证书的 SHA-256（十六进制）。
     App { package: &'a str, certificate: &'a str },
-    /// 可信浏览器里的网页：主机名。
-    Web { host: &'a str },
+    /// 可信浏览器里的网页：未经平台壳规范化的 https 来源。
+    Web { origin: &'a str },
 }
 
 /// K007 实验字段：条目绑定的 Android 签名证书 SHA-256。不是字段契约，正式规则由 K048 定。
@@ -85,9 +86,18 @@ pub struct Login {
 }
 
 /// 只认不带用户信息和端口的 https 地址，主机名整段相等才算同一个网站。
-fn https_host(url: &str) -> Option<String> {
-    let authority = url.strip_prefix("https://")?.split(['/', '?', '#']).next()?;
-    (!authority.is_empty() && !authority.contains(['@', ':'])).then(|| authority.to_lowercase())
+pub(crate) fn https_host(input: &str) -> Option<String> {
+    let url = Url::parse(input).ok()?;
+    let authority = input.strip_prefix("https://")?.split(['/', '?', '#']).next()?;
+    // Url 会消去默认端口、解码百分号并把反斜杠当作路径分隔符，拒绝策略须检查原文。
+    if authority.is_empty() || authority.contains(['@', ':', '%', '\\']) || authority.chars().any(char::is_whitespace) {
+        return None;
+    }
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
+        return None;
+    }
+    let host = url.host_str()?;
+    (!host.ends_with('.')).then(|| host.to_lowercase())
 }
 
 impl Vault {
@@ -120,6 +130,10 @@ impl Vault {
 
     /// 这个来源能用的登录条目：有密码、不在回收站里。只给 ID、标题和用户名。
     pub fn logins(&self, caller: &Caller) -> Vec<Login> {
+        let caller_host = match caller {
+            Caller::Web { origin } => https_host(origin),
+            Caller::App { .. } => None,
+        };
         self.live_entries()
             .filter(|entry| entry.get_password().is_some_and(|password| !password.is_empty()))
             .filter(|entry| {
@@ -133,7 +147,7 @@ impl Vault {
                         urls.any(|url| url.strip_prefix("androidapp://") == Some(package))
                             && entry.get(ANDROID_CERTIFICATE).is_some_and(|bound| bound.eq_ignore_ascii_case(certificate))
                     }
-                    Caller::Web { host } => urls.any(|url| https_host(url).as_deref() == Some(host)),
+                    Caller::Web { .. } => caller_host.as_ref().is_some_and(|host| urls.any(|url| https_host(url).as_ref() == Some(host))),
                 }
             })
             .map(|entry| Login {
@@ -255,6 +269,7 @@ mod tests {
         add(&mut db, "plain http", &[(fields::URL, "http://plain.example.com"), (fields::PASSWORD, "p")]);
         add(&mut db, "userinfo", &[(fields::URL, "https://login.example.com@evil.example/"), (fields::PASSWORD, "p")]);
         add(&mut db, "port", &[(fields::URL, "https://port.example.com:8443/"), (fields::PASSWORD, "p")]);
+        add(&mut db, "default port", &[(fields::URL, "https://login.example.com:443/"), (fields::PASSWORD, "p")]);
         let bin = db.root_mut().add_group().id();
         db.meta.recyclebin_uuid = Some(bin.uuid());
         let nested = db.group_mut(bin).unwrap().add_group().id();
@@ -286,15 +301,67 @@ mod tests {
     }
 
     #[test]
-    fn web_matches_the_whole_https_host_only() {
-        assert_eq!(titles(Caller::Web { host: "login.example.com" }), ["web"]);
-        assert_eq!(titles(Caller::Web { host: "alt.example.com" }), ["alternate"]);
+    fn https_host_policy_cases() {
+        let cases = [
+            ("https", "https://example.com", Some("example.com")),
+            ("lowercase_host", "https://EXAMPLE.COM", Some("example.com")),
+            ("scheme_case_unchanged", "HTTPS://EXAMPLE.COM", None),
+            ("url_path", "https://example.com/path?query#fragment", Some("example.com")),
+            ("userinfo", "https://user@example.com", None),
+            ("empty_userinfo", "https://@example.com", None),
+            ("explicit_default_port_before_normalization", "https://example.com:443", None),
+            ("explicit_other_port", "https://example.com:8443", None),
+            ("explicit_empty_port", "https://example.com:", None),
+            ("trailing_dot_now_rejected", "https://example.com.", None),
+            ("percent_host_now_rejected_not_decoded", "https://%65xample.com", None),
+            ("encoded_userinfo_now_rejected", "https://user%40example.com", None),
+            ("encoded_port_now_rejected", "https://example.com%3A443", None),
+            ("empty_host", "https://", None),
+            ("empty_authority", "https:///path", None),
+            ("http", "http://example.com", None),
+            ("leading_space", " https://example.com", None),
+            ("host_space_now_rejected", "https://exa mple.com", None),
+            ("trailing_space_now_rejected_not_trimmed", "https://example.com ", None),
+            ("idn_now_normalized_to_punycode", "https://bücher.example", Some("xn--bcher-kva.example")),
+            ("uppercase_idn_now_normalized_to_punycode", "https://BÜCHER.example", Some("xn--bcher-kva.example")),
+            ("punycode", "https://xn--bcher-kva.example", Some("xn--bcher-kva.example")),
+            ("backslash_not_an_authority_separator", "https://example.com\\other.example", None),
+            ("unicode_dot_normalizes_then_is_rejected", "https://example.com。", None),
+        ];
+        for (reason, input, expected) in cases {
+            assert_eq!(https_host(input).as_deref(), expected, "{reason}: {input:?}");
+        }
+    }
+
+    #[test]
+    fn both_sides_normalize_idn_before_exact_matching_and_reject_invalid_origins() {
+        let mut db = Database::new();
+        for (title, url) in [("unicode", "https://bücher.example"), ("punycode", "https://xn--bcher-kva.example")] {
+            add(&mut db, title, &[(fields::URL, url), (fields::PASSWORD, "synthetic")]);
+        }
+        add(&mut db, "invalid", &[(fields::URL, "https://exa mple.com"), (fields::PASSWORD, "synthetic")]);
+        let vault = Vault { db };
+        for origin in ["https://bücher.example", "https://XN--BCHER-KVA.EXAMPLE"] {
+            let mut titles: Vec<_> = vault.logins(&Caller::Web { origin }).into_iter().map(|entry| entry.title).collect();
+            titles.sort();
+            assert_eq!(titles, ["punycode", "unicode"]);
+        }
+        for origin in ["", "https://exa mple.com", "http://bücher.example", "https://bücher.example:443", "https://bücher.example:8443", "https://user@bücher.example", "https://bücher.example.", "https://%62ücher.example", "https://bücher.example ", "https://example", "https://sub.bücher.example"] {
+            assert!(vault.logins(&Caller::Web { origin }).is_empty(), "{origin}");
+        }
+    }
+
+    #[test]
+    fn web_parses_both_sides_and_matches_the_whole_https_host_only() {
+        assert_eq!(titles(Caller::Web { origin: "https://login.example.com" }), ["web"]);
+        assert_eq!(titles(Caller::Web { origin: "https://alt.example.com" }), ["alternate"]);
+        assert_eq!(titles(Caller::Web { origin: "https://LOGIN.EXAMPLE.COM/path?query#fragment" }), ["web"]);
         let rejected = [
             "example.com", "evil.login.example.com", "evil.example", "plain.example.com", "port.example.com", "empty.example.com",
-            "dev.keex.client", "login.example.com:443", "login.example.com/", "user@login.example.com",
+            "dev.keex.client", "login.example.com:443", "user@login.example.com",
         ];
         for host in rejected {
-            assert!(titles(Caller::Web { host }).is_empty(), "{host}");
+            assert!(titles(Caller::Web { origin: &format!("https://{host}") }).is_empty(), "{host}");
         }
     }
 }

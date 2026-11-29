@@ -39,7 +39,7 @@ object VaultSession {
         return parse(
             when (caller) {
                 is Caller.App -> NativeCore.appLogins(handle, caller.packageName, caller.certificate)
-                is Caller.Web -> NativeCore.webLogins(handle, caller.host)
+                is Caller.Web -> NativeCore.webLogins(handle, caller.origin)
             },
         )
     }
