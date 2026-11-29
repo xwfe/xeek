@@ -1,6 +1,6 @@
 # 任务拆解
 
-更新：2026-11-22。
+更新：2026-11-29。
 
 ## 当前状态
 
@@ -12,7 +12,8 @@
 | [K002](evidence/K002.md) | REVIEW | 合成样本、只读 oracle 与语义比较器；Argon2d/id 与外层 ChaCha20 读取；4.x 认证负载 278 案；提交前秘密扫描 | 官方 KeePass、KeeAgent、手机客户端写的样本及剩余参数；人工独立复核 |
 | [K003](evidence/K003.md) | DOING | 双候选对照与最小反例；[隔离 Rust 补丁](evidence/K003_RUST_PATCH.md)已修图标双字段、历史顺序、附件删除/替换的历史引用和组/条目写出顺序，原 12 组矩阵往返无差异；带不过去的 XML 拒绝保存，内层流不可信的文件拒绝打开；历史裁剪与 KeePassXC 对照一致；同一秒内连续编辑不再在合并时丢历史；与 KeePassXC 轮流编辑补丁库侧无差异；文件头设置原样保留；写入闸门关闭 | 官方 KeePass/手机客户端样本未跑；_merge、旧格式写回未验证；依赖 K002/K069 尚未 DONE |
 | [K004](evidence/K004.md) | DOING | 同一份 Rust 核心接 Flutter、Kotlin、Swift；Android 真机上 Flutter 主进程和不加载 Flutter 的 Kotlin 进程都通过独立核对；解锁前 KDF 预算检查、panic 防护 | iOS 暂停（优先级最低）；真正的自动填充服务（K007）；动态库打包方式；NSH 主 UI 桥另由 K091 验证 |
-| [K007](evidence/K007.md) | DOING | Android 35 模拟器、debug 包、KDBX 4.1 合成库：Kotlin 填充服务和 Android 14+ 凭据提供服务直调 Rust 核心，不加载 NSH/QuickJS/Flutter；锁库只给解锁入口，候选不带密码，选中后重新核对来源才取密码；包名+证书、白名单浏览器完整 https 来源匹配与冒用包名、自报来源、取消、熄屏、杀进程；通行密钥合成样例（ES256、只收白名单浏览器来源、先保存库再答复新建、每次签名都要主密码，实验登录页充当依赖方验签）。经系统界面实测 30 项通过 | 14+ 真机通行密钥（本任务验收项）；真实依赖方、普通 App 的通行密钥与 Digital Asset Links；发行签名、键盘内候选、保存密码、真实浏览器；包可见性方案、熄屏广播时序、通行密钥备份标志与带端口来源待定；独立安全复核 |
+| [K007](evidence/K007.md) | DOING | Android 35 x86_64 Google APIs 模拟器、debug 签名包、KDBX 4.1 合成库；Kotlin 填充/凭据提供服务直调 Rust，不加载 NSH/QuickJS/Flutter；系统界面 30/30（填充 13、密码 10、通行密钥 7），ES256 合成依赖方创建、保存重开与验签 | BLOCKED：Android 14+ 真机、真实依赖方正反测试、发行签名与独立安全复核；解除条件见下表。普通 App 通行密钥/Digital Asset Links、保存密码、真实浏览器、包可见性/熄屏广播时序/备份标志等未齐；不是真实网站或生产验收 |
+| [K008](evidence/K008.md) | DOING | iPhone 17 / iOS 26.5 模拟器、ad hoc 签名；主程序与凭据扩展分目标直调 Rust；密码填充正常路径、取消/错口令、终止主程序、App Group/Keychain 访问组已测；epoch 撤权仅为宿主机直接改容器文件的模拟 | BLOCKED：iOS 真机、发行 entitlement/App Group/Keychain 访问组、App Store 审批、真实用户验证和独立安全复核；解除条件见下表。通行密钥系统流程、索引污染/来源反例、Argon2 预算未测，扩展无自己的超时锁库，不能标 DONE |
 | [K011](evidence/K011_FORUI.md) | DOING | forui 0.27.7 界面预实验：合成数据的五导航、1 万条列表、详情和设置页；28 项组件测试、Android 11 模拟器和三个浏览器的严格 CSP 实测。forui 有 7 处默认值要 keex 补，实验页都补上并验证了；Web 中文字体自托管后正常 | 按 ADR-0008 转为 NSH/TSX 设计系统目标；ForUI 仅保留对照，不再扩建。NSH 的 iOS/读屏/真实中文输入法/性能与 Web 全待 K091/K093 重验；旧 Flutter Web 读屏拼音问题留档；依赖 K010 尚未开始 |
 | [K068](evidence/K068.md) | REVIEW | v1 字段契约与可执行检查器 | 人工独立复核 |
 | [K069](evidence/K069.md) | DOING | 三格式领域库、同 RP 多 Passkey、1k/10k 规模矩阵；尚未判定无损 | 多客户端来源，真机、iOS 扩展和浏览器的资源实测 |
@@ -21,7 +22,7 @@
 | [K072](evidence/K072.md) | DOING | WebDAV：能力探针和条件提交，五个浏览器在 Apache、WsgiDAV 和 21 种脚本服务器（1 种正常、20 种异常）上结果一致 | OneDrive 全部（要专用测试账号）；Nextcloud 等真实服务；HTTPS；上传中断的探测；依赖 K001 尚未 DONE |
 | [K090](evidence/K090.md) | DONE | 固定 NSH v0.6.1 完整提交及两个 workspace 依赖许可清单；默认权限/最小空 capabilities 与 grants 输入、禁远程代码交付方案、Storage 非敏感边界、四原生端/Web 资源缺口齐备；Linux CLI/headless 两测试/拒绝反例/wasm32 构建/Web 静态打包通过 | 本任务仅固定候选与构建准备，不代表 GN/writer 或 K001 人工 REVIEW 通过；四原生端运行与视觉/中文底栏宽度留 K091，宿主 grants 接线/NSH_APP_DIR 入口移除/发行关闭验证留 K091/K092，浏览器与 CSP/Worker 留 K093 |
 | [K091](evidence/K091.md) | DOING | Linux-headless 混合 TSX/Rust runner 实跑；path 复用 wasm_core，合成解锁/分页搜索/单字段读改/保存新副本及严格 oracle 对照通过；1k/10k 实际 TSX→Rust 分页/搜索/编辑副本与切库旧票据拒绝；核心/桥接/渲染提交及可观察延迟分列 | Linux-headless 不计四原生端任何一端通过；Android/iOS/macOS/Windows 构建运行、中文 IME/键盘/读屏、真实布局与 UI 性能未运行；原生宿主 grants、生命周期撤权/敏感输入/签名待逐端验证；不解禁 GN/writer/真实资料 |
-| [K092](evidence/K092.md) | TODO | 独立准备：Linux-headless 生命周期注入撤销 Rust 会话、确定性交付屏障、私有 MemoryClipboard 的所有权/版本/受控时钟到期；Rust 私有哨兵及 TSX 原始 trace 暴露负控制。[Android 模拟器切片](evidence/K092_ANDROID.md)：默认宿主进入最近任务不撤权且任务卡片露出内容，实验宿主（`FLAG_SECURE`、空 grants、无权限、禁备份、`keex.revoke`）对照后撤权 | K091 未 DONE，不能标 DONE；masked TSX 输入原始 trace 明文风险未解决；Android 撤权事件仍经 JS 送达，Kotlin 直调 Rust 未实现；四端安全输入/IME/读屏/锁屏/多窗口/快解锁/系统剪贴板和发行签名、独立人工复核均未验收 |
+| [K092](evidence/K092.md) | TODO | Linux-headless 撤权/屏障/私有 MemoryClipboard 与 TSX trace 负控制；[Android](evidence/K092_ANDROID.md) 35 模拟器 debug 包；[Windows](evidence/K092_WINDOWS.md) Server 2022 cloud-hypervisor 虚拟机未签名宿主；[Apple](evidence/K092_APPLE.md) macOS 26.6.2 虚拟机及 iPhone 17 / iOS 26.5 模拟器 ad hoc 包。默认/实验宿主对照，Windows/Apple 原生事件直调 Rust 最小撤权通路已测 | K091 前置未完成，保持 TODO；BLOCKED 项与解除条件见下表。masked TSX 原始 trace 明文、macOS 调度中心不撤权等失败项不变；直调只拒绝旧授权，不等于清除 UI/解密内存。Android 仍经 JS，安全输入/IME/读屏/快解锁/系统剪贴板、真机与发行验收未齐，不能标 DONE |
 | [K093](evidence/K093.md) | DOING | NSH Web Worker bridge 与可复现资源组装；Linux Chrome 156 headless 三样本分页/搜索/单字段编辑/下载、真实 receipt、oracle 5/5；错误口令/立即取消/旧句柄拒绝、Worker 归零与 CSP 事件 0；favicon 404 已定位并保留 | K070/K071 前置未 DONE，验收未齐不能标 DONE；Firefox/Safari/移动 Web、读屏/IME/视觉、多标签、Worker trap 后重启、在途请求中途锁库未验证；Web 屏障 UNSUPPORTED_WEB，Worker 不是秘密隔离边界，下载副本不批准生产 writer |
 
 表中 P0/P1/P2 为紧急度，S/M/L 为相对规模，均不是阶段编号或人日承诺。K068–K089 是个人资料/Web 增量，细化见 [专项计划](PERSONAL_VAULT_PLAN.md)；K090–K096 是 [ADR-0008](0008-nsh-unified-clients.md) 的 NSH 迁移与桌面交付任务，状态以上表为准。
@@ -29,6 +30,33 @@
 优先级栏写“桌面增强”的 SSH、浏览器扩展、全局自动输入、CLI 等任务继续保留作后续资料，现在不领取。macOS/Windows 资料客户端已进入 K090–K096 与 K089；Linux 仍在范围外，不再把所有桌面工作统一冻结。
 
 角色：核心（Rust/KDBX/协议）、UI（NSH/TSX）、原生（Swift/Kotlin/桌面系统）、Web（浏览器运行时/存储/授权）、质量（测试/安全）、产品（设计/文档）。每个任务开始前读 ADR-0008、ADR-0001 的未被取代部分、ADR-0006、ADR-0007 和验收标准；依赖均指任务 ID。复杂系统任务需按列明的验收场景拆子任务后领取。依赖仍为 REVIEW 时可以做不依赖其结论的准备，但不能把未通过的门槛视为已完成。
+
+## K092 / K007 / K008：切片边界与 BLOCKED
+
+以上只汇总已有证据，不把模拟器、虚拟机、ad hoc/debug/未签名包或 Linux 自动测试计作真机、发行包、GN 或 writer 验收。K092 Windows 实测为 Windows Server 2022 Standard 21H2 build 20348 / cloud-hypervisor；Apple 为 macOS 26.6.2 / Apple M4 Pro 虚拟机、Xcode 26.6，以及 iPhone 17 / iOS 26.5 模拟器。K007 为 Android 35 x86_64 Google APIs 模拟器；K008 为 iPhone 17 / iOS 26.5 模拟器、Swift 6.3.3 / iOS SDK 26.5。Apple 包均为 ad hoc（非发行身份），Android 为 debug 包，Windows 两种宿主均未签名。完整结果与失败项以各 evidence 为准。
+
+| 任务 / BLOCKED 项 | 解除条件 |
+| --- | --- |
+| K092 Windows 睡眠/休眠、macOS 睡眠唤醒 | Windows 实体机或支持 S3/S4 的虚拟机；实体 Mac 或保证能唤醒的虚拟机 |
+| K092 Windows RDP 客户端断开重连、锁屏后口令解锁 | 专用测试账号口令；RDP 另需可连入的客户端 |
+| K092 Windows 剪贴板历史/云同步 | 开启历史的 Windows 10/11；云同步另需专用合成测试微软账号 |
+| K092 Windows 桌面复制录屏/外接采集 | 带 GPU 的实体机及相机或采集卡 |
+| K092 Windows 发行签名/安装包 | 专用测试证书或签名服务及流程授权（当前无证书、未装 Inno Setup） |
+| K092 Apple iOS 真机（后台/快照/锁屏/数据保护/备份/截录屏） | iPhone/iPad、开发者账号、证书与描述文件 |
+| K092 Apple 发行签名/公证/Gatekeeper 首次打开/资源完整性 | Developer ID 证书与公证凭据；ad hoc 重签后仍能加载，不能作为资源完整性通过 |
+| K092 Apple VoiceOver 整页朗读 | 可授予自动化权限的会话，或人工听读 |
+| K092 Windows/Apple 签名更新包替换的运行时验证 | 专用测试密钥/签名根与本地更新源；不因此接入联网更新 |
+| K092 原生撤权正式形态 | 决定跨平台接口、Swift 直调 Rust 与 VaultSession 归属，再经独立审查；当前 Rust 实验宿主不等于该契约已实现 |
+| K007 Android 14+ 真机通行密钥 | 可用实体设备 |
+| K007 真实依赖方通行密钥正反测试（K052） | K048、K051 完成，可用测试网站及浏览器 |
+| K007 发行签名包 | 专用签名钥匙 |
+| K008 iOS 真机（扩展内存/数据保护/设备密码/生物识别） | 设备、开发者账号、证书与描述文件 |
+| K008 发行 App Group/Keychain 访问组/AutoFill entitlement | 开发者账号中登记 App ID、App Group 与描述文件 |
+| K008 App Store entitlement 审批 | 开发者账号及提审 |
+| K008 通行密钥“用户已验证” | 真机生物识别或设备密码；模拟器密码框不作验证依据 |
+| K092 / K007 / K008 独立安全复核 | 人工独立审查者 |
+
+技术缺口也没有因合并解除：K092 原始 trace 明文、macOS 调度中心不撤权/缩略图泄露、iOS 截录屏遮罩等须修复并逐端复跑；macOS 开发宿主自动测试原为 4/13，通过的 headless 不能替代它。K008 系统通行密钥全流程、来源/索引污染反例、Argon2id 64/256 MiB 预算、其余 entitlement 组合和 iOS 27.0 尚无结果；AES-KDF 下约 36 MiB 的扩展占用不证明 Argon2 预算有效，宿主机修改 epoch 也不等于实测主程序锁库时活着的扩展。K007 仍有真实来源、冷启动/保存中断/低内存/多用户、KDF 预算等未完成项。上述缺口须按各 evidence 补测/修复并独立复核，不解禁生产 writer、merge 或真实资料。
 
 ## D：本次设计与规划
 
