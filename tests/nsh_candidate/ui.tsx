@@ -24,8 +24,8 @@ export function NavIcon(props: { index: number; tint: string }) {
 
 export function CategoryPage(props: { categories: string[]; afterDetail?: unknown }) {
   const selected = signal(0);
-  return <View testID={layout().columns ? "category-columns" : "category-single"} style={{ flexDirection: layout().columns ? "row" : "column", gap: 20 }}>
-    <View style={{ flex: layout().columns ? 1 : undefined, gap: 16 }}>
+  return <View testID="category-single" style={{ gap: 12 }}>
+    <View testID="category-filters" style={{ gap: 16 }}>
       <Text role="header" style={{ fontSize: 16, fontWeight: "600", color: palette().text }}>分类</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {props.categories.map((category, index) => <View testID={`category-${index}`} role="button" accessibilityLabel={category}
@@ -35,9 +35,9 @@ export function CategoryPage(props: { categories: string[]; afterDetail?: unknow
         </View>)}
       </View>
     </View>
-    <View style={{ flex: layout().columns ? 1 : undefined, minWidth: 0, gap: 12 }}>
+    <View testID="category-content" style={{ minWidth: 0, gap: 12 }}>
       <Card>
-        <View style={{ minHeight: 170, alignItems: "center", justifyContent: "center", gap: 10 }}>
+        <View testID="category-empty" style={{ minHeight: 64, alignItems: "center", justifyContent: "center", gap: 10 }}>
           <Text role="header" style={{ fontSize: 20, fontWeight: "600", color: palette().text }}>{props.categories[selected()]}</Text>
           <Text style={{ fontSize: 14, color: palette().muted }}>未接入</Text>
         </View>

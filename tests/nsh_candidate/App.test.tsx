@@ -29,7 +29,11 @@ for (const width of [719, 720, 1099, 1100]) {
     const app = await open("./App.tsx", { width, height: 900 });
     expect(app.shows(width < 720 ? "id:nav-bottom" : "id:nav-sidebar")).toBe(true);
     await app.press("id:tab-3");
-    expect(app.shows(width >= 1100 ? "id:category-columns" : "id:category-single")).toBe(true);
+    expect(app.shows("id:category-single")).toBe(true);
+    expect(app.shows("id:category-columns")).toBe(false);
+    expect(app.shows("id:category-filters")).toBe(true);
+    expect(app.shows("id:category-content")).toBe(true);
+    expect(app.shows("id:category-empty")).toBe(true);
     await app.press("id:tab-4");
     expect(app.shows(width >= 1100 ? "id:settings-columns" : "id:settings-single")).toBe(true);
   });
