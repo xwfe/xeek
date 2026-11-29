@@ -72,7 +72,7 @@ pub struct EntrySummary {
 pub enum Caller<'a> {
     /// 原生 App：包名和签名证书的 SHA-256（十六进制）。
     App { package: &'a str, certificate: &'a str },
-    /// 可信浏览器里的网页：未经平台壳规范化的 https 来源。
+    /// 可信浏览器里的网页：未经平台壳规范化、不含路径、查询或片段的 https 来源。
     Web { origin: &'a str },
 }
 
@@ -131,7 +131,10 @@ impl Vault {
     /// 这个来源能用的登录条目：有密码、不在回收站里。只给 ID、标题和用户名。
     pub fn logins(&self, caller: &Caller) -> Vec<Login> {
         let caller_host = match caller {
-            Caller::Web { origin } => https_host(origin),
+            // 条目 URL 可以带路径；调用方 origin 连显式的根路径也不接受。
+            Caller::Web { origin } => origin.strip_prefix("https://")
+                .filter(|authority| !authority.contains(['/', '?', '#']))
+                .and_then(|_| https_host(origin)),
             Caller::App { .. } => None,
         };
         self.live_entries()
@@ -355,13 +358,22 @@ mod tests {
     fn web_parses_both_sides_and_matches_the_whole_https_host_only() {
         assert_eq!(titles(Caller::Web { origin: "https://login.example.com" }), ["web"]);
         assert_eq!(titles(Caller::Web { origin: "https://alt.example.com" }), ["alternate"]);
-        assert_eq!(titles(Caller::Web { origin: "https://LOGIN.EXAMPLE.COM/path?query#fragment" }), ["web"]);
+        assert_eq!(titles(Caller::Web { origin: "https://LOGIN.EXAMPLE.COM" }), ["web"]);
         let rejected = [
             "example.com", "evil.login.example.com", "evil.example", "plain.example.com", "port.example.com", "empty.example.com",
             "dev.keex.client", "login.example.com:443", "user@login.example.com",
         ];
         for host in rejected {
             assert!(titles(Caller::Web { origin: &format!("https://{host}") }).is_empty(), "{host}");
+        }
+    }
+
+    #[test]
+    fn caller_origin_rejects_paths_queries_and_fragments_but_entry_urls_keep_paths() {
+        assert_eq!(titles(Caller::Web { origin: "https://login.example.com" }), ["web"]);
+        for suffix in ["/", "/path", "?query", "?", "#fragment", "#", "/path?query#fragment"] {
+            let origin = format!("https://login.example.com{suffix}");
+            assert!(titles(Caller::Web { origin: &origin }).is_empty(), "{origin}");
         }
     }
 }

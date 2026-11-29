@@ -144,7 +144,8 @@ pub unsafe extern "C" fn keex_vault_identities(vault: *const Vault) -> *mut c_ch
             let hosts = entry.fields.keys().filter(|key| *key == "URL" || key.starts_with("KP2A_URL")).filter_map(|key| entry.get(key));
             for origin in hosts {
                 let Some(host) = https_host(origin) else { continue };
-                if let Some(login) = vault.logins(&Caller::Web { origin }).into_iter().find(|login| login.id == id) {
+                let origin = format!("https://{host}");
+                if let Some(login) = vault.logins(&Caller::Web { origin: &origin }).into_iter().find(|login| login.id == id) {
                     passwords.push(serde_json::json!({"id": id, "host": host, "username": login.username}));
                 }
             }
