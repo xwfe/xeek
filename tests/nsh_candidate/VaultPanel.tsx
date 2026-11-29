@@ -161,14 +161,14 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; onAud
         </View>
         <Button testID="search-submit" label="搜索" kind="ghost" onPress={() => run(async () => { offset = 0; await page(); })} />
       </Row>
-      <Scroll style={{ height: rows().length ? 132 : 44, borderRadius: 10, backgroundColor: palette().raised }}>
+      <Scroll testID="summary-list" style={{ height: Math.min(Math.max(rows().length, 1), 3) * 44, borderRadius: 10, backgroundColor: palette().raised }}>
         {rows().length === 0 && <Text style={{ padding: 12, fontSize: 13, color: palette().muted }}>解锁后显示标题摘要</Text>}
-        {rows().map(row => (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: palette().line }}>
+        {rows().map((row, index) => (
+          <View testID={`summary-row-${index}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: palette().line }}>
             <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: palette().soft }}>
-              <Text accessibilityElementsHidden style={{ fontSize: 13, fontWeight: "600", color: palette().accent }}>{row.title.slice(0, 1) || "·"}</Text>
+              <Text accessibilityElementsHidden style={{ fontSize: 13, fontWeight: "600", color: palette().accent }}>{row.title.trim().slice(0, 1) || "无"}</Text>
             </View>
-            <View style={{ flex: 1 }}><Text style={{ fontSize: 15, color: palette().text }}>{row.title}</Text></View>
+            <View style={{ flex: 1 }}><Text style={{ fontSize: 15, color: palette().text }}>{row.title.trim() || "（无标题）"}</Text></View>
           </View>
         ))}
       </Scroll>
