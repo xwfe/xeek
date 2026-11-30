@@ -4,7 +4,7 @@
 
 ## 1. 接手入口与目录归属
 
-先读 [AGENTS](../AGENTS.md)、[实施路线 §3](../adr/IMPLEMENTATION_PLAN.md)、[TASKS](../adr/TASKS.md)、[ADR-0008](../adr/0008-nsh-unified-clients.md) 与 [真实数据规则](../adr/REAL_DATA_RULES.md)。TASKS 是任务状态唯一入口，STATUS 记录进展与历史；本文件只说明如何接手和运行，不另建任务表。
+先读 [AGENTS](../AGENTS.md)、[接手规范](HANDOFF.md)、[实施路线 §3](../adr/IMPLEMENTATION_PLAN.md)、[TASKS](../adr/TASKS.md)、[ADR-0008](../adr/0008-nsh-unified-clients.md) 与 [真实数据规则](../adr/REAL_DATA_RULES.md)。TASKS 是任务状态唯一入口，STATUS 记录进展与历史；本文件只说明如何接手和运行，不另建任务表。
 
 | 位置 | 用途 |
 | --- | --- |
