@@ -34,13 +34,15 @@ dependencies {
     implementation("androidx.credentials:credentials:1.3.0")
 }
 
-tasks.register<JavaExec>("testWebCaller") {
-    dependsOn("compileDebugUnitTestKotlin")
-    classpath = files(
-        layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
-        layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
-        layout.buildDirectory.dir("intermediates/javac/debug/compileDebugJavaWithJavac/classes"),
-        configurations.named("debugUnitTestRuntimeClasspath"),
-    )
-    mainClass.set("dev.keex.k007.WebCallerTest")
+for (name in listOf("WebCaller", "FillTarget")) {
+    tasks.register<JavaExec>("test$name") {
+        dependsOn("compileDebugUnitTestKotlin")
+        classpath = files(
+            layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
+            layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
+            layout.buildDirectory.dir("intermediates/javac/debug/compileDebugJavaWithJavac/classes"),
+            configurations.named("debugUnitTestRuntimeClasspath"),
+        )
+        mainClass.set("dev.keex.k007.${name}Test")
+    }
 }

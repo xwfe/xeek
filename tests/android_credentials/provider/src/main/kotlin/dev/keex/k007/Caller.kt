@@ -21,3 +21,6 @@ fun fingerprint(signing: SigningInfo): String? {
 
 /** 原文交给 Rust 的统一 URL 策略判断，平台壳不提前解码或去掉端口。 */
 fun webCaller(origin: String): Caller.Web = Caller.Web(origin)
+
+internal fun isExternalFillTarget(activityPackage: String, providerPackage: String): Boolean =
+    activityPackage != providerPackage

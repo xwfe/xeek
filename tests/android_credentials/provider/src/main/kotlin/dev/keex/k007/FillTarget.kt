@@ -67,11 +67,12 @@ private fun certificate(packages: PackageManager, name: String): String? = try {
  * 其他 App 报了也按它自己的包名和签名匹配。
  */
 fun fillTarget(context: Context, structure: AssistStructure): FillTarget? {
+    val packageName = structure.activityComponent.packageName
+    if (!isExternalFillTarget(packageName, context.packageName)) return null
     val found = Fields()
     for (index in 0 until structure.windowNodeCount) visit(structure.getWindowNodeAt(index).rootViewNode, 0, null, found)
     val password = found.password ?: return null
     if (found.tooLarge || found.origins.size != 1) return null
-    val packageName = structure.activityComponent.packageName
     val certificate = certificate(context.packageManager, packageName) ?: return null
     val origin = found.origins.single()
     val caller = if (origin != null && "$packageName:$certificate" in trustedBrowsers) {
