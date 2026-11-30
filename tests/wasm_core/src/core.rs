@@ -103,7 +103,7 @@ pub(crate) fn https_host(input: &str) -> Option<String> {
 impl Vault {
     /// 页面 URL 的登录候选，与只接受纯来源的 logins 分开。
     pub fn logins_for_page_url(&self, page_url: &str) -> Vec<Login> {
-        if page_url.contains(['%', '\\']) || page_url.chars().any(|character| character.is_whitespace() || character.is_control()) {
+        if page_url.contains('\\') || page_url.chars().any(|character| character.is_whitespace() || character.is_control()) {
             return Vec::new();
         }
         let Some(host) = https_host(page_url) else { return Vec::new() };
@@ -396,6 +396,11 @@ mod tests {
             ("https://login.example.com/path", "web"),
             ("https://login.example.com?query", "web"),
             ("https://login.example.com#fragment", "web"),
+            ("https://login.example.com/?q=a%20b", "web"),
+            ("https://login.example.com?q=a%20b", "web"),
+            ("https://login.example.com/p%61th", "web"),
+            ("https://login.example.com#frag%20x", "web"),
+            ("https://login.example.com/path%20", "web"),
             ("https://LOGIN.EXAMPLE.COM/path?query#fragment", "web"),
             ("https://alt.example.com/path", "alternate"),
             ("https://BÜCHER.example/book", "idn"),
@@ -416,7 +421,8 @@ mod tests {
             "", "https://", "http://login.example.com/", "HTTPS://login.example.com/",
             "https://login.example.com:443/", "https://login.example.com:8443/", "https://login.example.com:/",
             "https://user@login.example.com/", "https://@login.example.com/",
-            "https://%6cogin.example.com/", "https://login.example.com/path%20",
+            "https://%6cogin.example.com/", "https://login%2eexample.com/",
+            "https://login.example.com%2F/", "https://login.example.com%3A8443/",
             " https://login.example.com/", "https://login.example.com /", "https://login.example.com/path ",
             "https://login.example.com./", "https://login.example.com。/",
             "https://login.example.com\\evil", "https://login.example.com/path\\evil",

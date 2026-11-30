@@ -2,7 +2,9 @@
 
 ## PR #13 本地后续：Apple 页面 URL 匹配
 
-新增共享 Rust 页面 URL 专用入口及长度感知 C ABI；Apple `.URL` 的候选列表和取值复核均走新入口，`.domain` 与现有纯 origin 语义保持不变。页面原文先拒绝 `%`、空白、控制字符和反斜杠，复用既有 https/主机/端口/userinfo/IDN 策略，再提取来源匹配；路径、查询和片段不参与主机匹配。C ABI 保留 NUL 原文供 Rust 拒绝，旧 origin 入口尾部 NUL 行为未在本次扩大修改。
+新增共享 Rust 页面 URL 专用入口及长度感知 C ABI；Apple `.URL` 的候选列表和取值复核均走新入口，`.domain` 与现有纯 origin 语义保持不变。页面原文先拒绝任意位置的原始空白、控制字符和反斜杠；百分号仅在 authority 中拒绝，path/query/fragment 允许百分号。authority 边界由既有 `https_host` 从原文 `https://` 后取到首个 `/`、`?` 或 `#`，不依赖解析后结果；复用既有 https/主机/端口/userinfo/IDN 策略，再提取来源匹配。路径、查询和片段不参与主机匹配。C ABI 保留 NUL 原文供 Rust 拒绝，旧 origin 入口尾部 NUL 行为未在本次扩大修改。
+
+d26217b 后续单独调整百分号范围，先记录新接受用例修复前失败，保留其它拒绝用例并补编码主机/分隔符反例。后续最终头全量门禁及重建 APK 后 keex35 完整 30 项 probe 实际结果见 `/home/ubuntu/k090-logs/pr13-page-percent/`，不以旧头结果替代。
 
 新增 Rust/ABI 红绿回归，因触及 Android 共用核心，本轮门禁包含重建 APK 和 keex35 完整 30 项 probe；实际执行结果随本轮提交交付，日志在 `/home/ubuntu/k090-logs/pr13-page-url/`，不沿用旧 APK 结论。Swift 编译和 e0f029f 的 iOS 模拟器回环访问均未验证，Rust 目标检查不能代替它们；K007/K008 仍 DOING，生产 writer 与真机/发行签名闸门不变。详见 [K007](evidence/K007.md) 与 [K008](evidence/K008.md)。
 
