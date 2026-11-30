@@ -34,7 +34,7 @@ dependencies {
     implementation("androidx.credentials:credentials:1.3.0")
 }
 
-for (name in listOf("WebCaller", "FillTarget")) {
+for (name in listOf("WebCaller", "FillTarget", "UnlockAttempt")) {
     tasks.register<JavaExec>("test$name") {
         dependsOn("compileDebugUnitTestKotlin")
         classpath = files(
