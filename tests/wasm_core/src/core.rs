@@ -101,6 +101,15 @@ pub(crate) fn https_host(input: &str) -> Option<String> {
 }
 
 impl Vault {
+    /// 页面 URL 的登录候选，与只接受纯来源的 logins 分开。
+    pub fn logins_for_page_url(&self, page_url: &str) -> Vec<Login> {
+        if page_url.contains(['%', '\\']) || page_url.chars().any(|character| character.is_whitespace() || character.is_control()) {
+            return Vec::new();
+        }
+        let Some(host) = https_host(page_url) else { return Vec::new() };
+        self.logins(&Caller::Web { origin: &format!("https://{host}") })
+    }
+
     pub fn page(&self, query: &str, offset: usize, limit: usize) -> Vec<EntrySummary> {
         self.db.iter_all_entries()
             .filter(|entry| entry.get_title().unwrap_or("").contains(query))
@@ -374,6 +383,49 @@ mod tests {
         for suffix in ["/", "/path", "?query", "?", "#fragment", "#", "/path?query#fragment"] {
             let origin = format!("https://login.example.com{suffix}");
             assert!(titles(Caller::Web { origin: &origin }).is_empty(), "{origin}");
+        }
+    }
+
+    #[test]
+    fn page_urls_match_origins_without_weakening_origin_input() {
+        let mut vault = vault();
+        add(&mut vault.db, "idn", &[(fields::URL, "https://xn--bcher-kva.example/book"), (fields::PASSWORD, "synthetic")]);
+        for (url, expected) in [
+            ("https://login.example.com", "web"),
+            ("https://login.example.com/", "web"),
+            ("https://login.example.com/path", "web"),
+            ("https://login.example.com?query", "web"),
+            ("https://login.example.com#fragment", "web"),
+            ("https://LOGIN.EXAMPLE.COM/path?query#fragment", "web"),
+            ("https://alt.example.com/path", "alternate"),
+            ("https://BÜCHER.example/book", "idn"),
+            ("https://xn--bcher-kva.example/book", "idn"),
+        ] {
+            let found: Vec<_> = vault.logins_for_page_url(url).into_iter().map(|login| login.title).collect();
+            assert_eq!(found, [expected], "{url:?}");
+            if url.strip_prefix("https://").unwrap().contains(['/', '?', '#']) {
+                assert!(vault.logins(&Caller::Web { origin: url }).is_empty(), "origin: {url:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn page_urls_reject_raw_ambiguity_and_control_characters() {
+        let vault = vault();
+        for url in [
+            "", "https://", "http://login.example.com/", "HTTPS://login.example.com/",
+            "https://login.example.com:443/", "https://login.example.com:8443/", "https://login.example.com:/",
+            "https://user@login.example.com/", "https://@login.example.com/",
+            "https://%6cogin.example.com/", "https://login.example.com/path%20",
+            " https://login.example.com/", "https://login.example.com /", "https://login.example.com/path ",
+            "https://login.example.com./", "https://login.example.com。/",
+            "https://login.example.com\\evil", "https://login.example.com/path\\evil",
+            "https://login.example.com\0", "https://login.example.com/path\0",
+            "https://login.example.com\n", "https://login.example.com/\tquery",
+            "https://login.example.com/\u{7f}", "https://login.example.com/\u{85}",
+            "https://evil.login.example.com/", "https://empty.example.com/",
+        ] {
+            assert!(vault.logins_for_page_url(url).is_empty(), "{url:?}");
         }
     }
 }

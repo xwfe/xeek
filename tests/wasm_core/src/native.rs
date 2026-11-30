@@ -118,6 +118,20 @@ pub unsafe extern "C" fn keex_vault_web_logins(vault: *const Vault, origin: *con
     guarded_text(|| Ok(logins_json((*vault).logins(&Caller::Web { origin: text(origin)? }))))
 }
 
+/// 页面 URL 使用显式 UTF-8 长度，不能在原文校验前按 NUL 截断。
+///
+/// # Safety
+/// vault 来自 keex_vault_open；page_url 指向 length 字节，长度为 0 时可为空指针。
+/// 返回字符串用 keex_string_free 释放。
+#[no_mangle]
+pub unsafe extern "C" fn keex_vault_page_logins(vault: *const Vault, page_url: *const u8, length: usize) -> *mut c_char {
+    guarded_text(|| {
+        let bytes = if length == 0 { &[] } else { slice::from_raw_parts(page_url, length) };
+        let page_url = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
+        Ok(logins_json((*vault).logins_for_page_url(page_url)))
+    })
+}
+
 /// # Safety
 /// 指针要求同上。返回的字符串用 keex_string_free 释放。
 #[no_mangle]
@@ -260,6 +274,28 @@ mod tests {
         let parsed = serde_json::from_str(CStr::from_ptr(value).to_str().unwrap()).unwrap();
         keex_string_free(value);
         parsed
+    }
+
+    #[test]
+    fn page_url_abi_preserves_length_and_returns_only_candidates() {
+        assert!(include_str!("../../mobile/ios/include/keex_core.h").contains(
+            "char *keex_vault_page_logins(const KeexVault *vault, const uint8_t *page_url, size_t length);"
+        ));
+        let vault = vault();
+        let api: unsafe extern "C" fn(*const Vault, *const u8, usize) -> *mut c_char = keex_vault_page_logins;
+        unsafe {
+            let page = "https://login.example.com/path?query#fragment";
+            let found = json(api(&vault, page.as_ptr(), page.len()));
+            assert_eq!(found.as_array().unwrap().len(), 1);
+            assert_eq!(found[0]["title"], "web");
+            assert!(found[0].get("password").is_none());
+            for page in ["https://login.example.com\0", "https://login.example.com\0/path"] {
+                assert_eq!(json(api(&vault, page.as_ptr(), page.len())), json!([]));
+            }
+            assert_eq!(json(api(&vault, ptr::null(), 0)), json!([]));
+            assert!(api(&vault, [0xff].as_ptr(), 1).is_null());
+            assert_eq!(json(keex_vault_web_logins(&vault, c"https://login.example.com/path".as_ptr())), json!([]));
+        }
     }
 
     #[test]

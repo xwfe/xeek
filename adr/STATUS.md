@@ -1,5 +1,11 @@
 # 项目状态
 
+## PR #13 本地后续：Apple 页面 URL 匹配
+
+新增共享 Rust 页面 URL 专用入口及长度感知 C ABI；Apple `.URL` 的候选列表和取值复核均走新入口，`.domain` 与现有纯 origin 语义保持不变。页面原文先拒绝 `%`、空白、控制字符和反斜杠，复用既有 https/主机/端口/userinfo/IDN 策略，再提取来源匹配；路径、查询和片段不参与主机匹配。C ABI 保留 NUL 原文供 Rust 拒绝，旧 origin 入口尾部 NUL 行为未在本次扩大修改。
+
+新增 Rust/ABI 红绿回归，因触及 Android 共用核心，本轮门禁包含重建 APK 和 keex35 完整 30 项 probe；实际执行结果随本轮提交交付，日志在 `/home/ubuntu/k090-logs/pr13-page-url/`，不沿用旧 APK 结论。Swift 编译和 e0f029f 的 iOS 模拟器回环访问均未验证，Rust 目标检查不能代替它们；K007/K008 仍 DOING，生产 writer 与真机/发行签名闸门不变。详见 [K007](evidence/K007.md) 与 [K008](evidence/K008.md)。
+
 ## 2026-11-29：金融与全资料提醒专项
 
 现行一级导航将“银行”改为“金融”，内部 bank 标识不变。新增 [REMINDER_PLAN](REMINDER_PLAN.md)、K097–K105 和 [专项交互原型](design/zh-CN/reminders.html)，既有详情与设置增加专项入口。原型采用 Apple 风格、三种原创地域插图、明暗主题与减弱动效，使用内存合成规则；它不是此前 Atlas 全部页面的移植，也没有真正安排系统通知、邮件或 Webhook。K097–K105 均 TODO；不改变 writer、NSH、真实数据及现有实验状态。

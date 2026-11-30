@@ -15,6 +15,8 @@ int32_t keex_vault_save(const KeexVault *vault, const char *password, uint8_t **
 // K008：返回字符串的接口出错时返回 NULL，原因在 keex_last_error；字符串用 keex_string_free 释放。
 uint64_t keex_kdf_memory_bytes(const uint8_t *data, size_t length);
 char *keex_vault_web_logins(const KeexVault *vault, const char *origin);
+// 页面 URL 保留完整 UTF-8 长度，以便核心拒绝内嵌 NUL；length 为 0 时 page_url 可为 NULL。
+char *keex_vault_page_logins(const KeexVault *vault, const uint8_t *page_url, size_t length);
 char *keex_vault_field(const KeexVault *vault, const char *entry, const char *field);
 char *keex_vault_identities(const KeexVault *vault);
 // 下面三个只在带 passkey 特性编出的库里有。

@@ -60,6 +60,11 @@ final class Vault {
 
     func identities() throws -> Identities { try decode(keex_vault_identities(handle)) }
     func logins(origin: String) throws -> [Candidate] { try decode(keex_vault_web_logins(handle, origin)) }
+    func logins(pageURL: String) throws -> [Candidate] {
+        try Array(pageURL.utf8).withUnsafeBufferPointer { bytes in
+            try decode(keex_vault_page_logins(handle, bytes.baseAddress, bytes.count))
+        }
+    }
     func field(entry: String, name: String) throws -> String { try text(keex_vault_field(handle, entry, name)) }
 
     func passkeys(origin: String, request: String) throws -> [Candidate] { try decode(keex_vault_passkeys(handle, origin, request)) }
