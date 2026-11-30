@@ -204,6 +204,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
   }
   async function page() {
     setEditorTarget("");
+    rows.set([]);
     if (!ticket) return;
     clearDetail();
     const epoch = uiEpoch;
