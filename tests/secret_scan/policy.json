@@ -891,9 +891,9 @@
     },
     {
       "path": "tests/nsh_candidate/windows_host/Cargo.lock",
-      "sha256": "96a51c8256ec3f9f3546e148e35c9df13ff35354e1aa1cab8b12c1ea36de83f8",
+      "sha256": "de27388c85ab762c35f0fd2ba9aa17470d7df80035a8d6b528020e8d65e94905",
       "rules": ["HexHighEntropyString"],
-      "reason": "K092 Windows实验宿主的公开registry校验和387项：374项与本机缓存crate归档逐一SHA-256核对一致，其余13项为未下载的非Windows目标crate，12项与上游固定提交或已入库锁文件一致，nix 0.32.0与crates.io索引一致；无凭据或私有来源。"
+      "reason": "K092 Windows实验宿主原登记公开registry校验和387项：374项与缓存归档核对，其余13项与固定提交、已入库锁文件或crates.io索引一致。本次补齐url直接依赖及Web桥接依赖，新增三项校验和与nsh_candidate/rust/Cargo.lock一致；url保持2.5.9，不升级既有包版本，无凭据或私有来源。"
     },
     {
       "path": "tests/nsh_candidate/macos_host/Cargo.toml",
@@ -903,9 +903,9 @@
     },
     {
       "path": "tests/nsh_candidate/macos_host/Cargo.lock",
-      "sha256": "b5ceb711b6b11859a30c6e5778cdfd6b878390797489c855ef07140380fb4cd1",
+      "sha256": "ceea2a0de5be28a407097dded74bd5e97715efb7add65eaf78d8dc9571b65f0e",
       "rules": ["HexHighEntropyString"],
-      "reason": "K092 Apple实验宿主的公开registry校验和：369份本机缓存crate归档逐一SHA-256重算，7份与NSH固定提交锁文件一致，2份与crates.io索引一致；git来源仅为公开NSH固定提交，无凭据或私有来源。"
+      "reason": "K092 Apple实验宿主原登记公开registry校验和：369份与缓存归档核对，7份与NSH固定提交锁文件一致，2份与crates.io索引一致。本次补齐url直接依赖及Web桥接依赖，新增三项校验和与nsh_candidate/rust/Cargo.lock一致；url保持2.5.9，不升级既有包版本，无凭据或私有来源。"
     },
     {
       "path": "tests/nsh_candidate/ios_host/Cargo.toml",
@@ -915,9 +915,9 @@
     },
     {
       "path": "tests/nsh_candidate/ios_host/Cargo.lock",
-      "sha256": "73dd3313244b2821344efc01941af9746a5fb534b4e95884871e9444c721fea8",
+      "sha256": "d4b5b1be702edb61cd82385dcdd2586ee2288b3d8e4b8b51a3a0017f9eb8e118",
       "rules": ["HexHighEntropyString"],
-      "reason": "K092 Apple实验宿主的公开registry校验和：369份本机缓存crate归档逐一SHA-256重算，7份与NSH固定提交锁文件一致，2份与crates.io索引一致；git来源仅为公开NSH固定提交，无凭据或私有来源。"
+      "reason": "K092 Apple实验宿主原登记公开registry校验和：369份与缓存归档核对，7份与NSH固定提交锁文件一致，2份与crates.io索引一致。本次补齐url直接依赖及Web桥接依赖，新增三项校验和与nsh_candidate/rust/Cargo.lock一致；url保持2.5.9，不升级既有包版本，无凭据或私有来源。"
     },
     {
       "path": "tests/secret_scan/tests/test_gate.py",
