@@ -62,5 +62,6 @@ abstract class UnlockActivity : Activity() {
                 addView(status)
             },
         )
+        password.requestFocus()
     }
 }
