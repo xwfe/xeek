@@ -97,7 +97,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
       globalRows.set(result.rows);
       globalMessage.set(result.rows.length ? `本页 ${result.rows.length} 项` : "无匹配条目");
     } catch (error) {
-      if (errorCode(error) === "WORKER_TIMEOUT") throw error;
+      if (revokesUi(errorCode(error))) throw error;
       if (valid()) globalMessage.set(errorCode(error));
     } finally { if (valid()) globalBusy.set(false); }
   }
@@ -145,7 +145,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
       if (!valid()) return;
       detailValues.set({ ...detailValues(), [key]: result });
     } catch (error) {
-      if (errorCode(error) === "WORKER_TIMEOUT") throw error;
+      if (revokesUi(errorCode(error))) throw error;
       if (valid()) detailErrors.set({ ...detailErrors(), [key]: errorCode(error) === "FIELD_NOT_FOUND" ? "未保存此字段" : errorCode(error) });
     } finally {
       if (valid()) detailPending.set({ ...detailPending(), [key]: false });
@@ -175,7 +175,21 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
 
   function errorCode(error: unknown) {
     const code = (error as Error).message;
-    return ["STALE_SESSION", "SESSION_INACTIVE", "FIELD_NOT_FOUND", "LOCKED_OR_BUSY", "UNLOCK_FAILED", "WORKER_TIMEOUT", "NO_EDIT"].includes(code) ? code : "OPERATION_FAILED";
+    return ["STALE_SESSION", "SESSION_INACTIVE", "FIELD_NOT_FOUND", "LOCKED_OR_BUSY", "UNLOCK_FAILED", "WORKER_TIMEOUT", "WORKER_FAILED", "NO_EDIT"].includes(code) ? code : "OPERATION_FAILED";
+  }
+
+  function revokesUi(code: string) {
+    return ["WORKER_TIMEOUT", "WORKER_FAILED", "UNLOCK_FAILED", "STALE_SESSION", "SESSION_INACTIVE"].includes(code);
+  }
+  function showFailure(code: string) {
+    if (revokesUi(code)) lock();
+    status.set(code);
+    if (props.globalSearch) globalMessage.set(revokesUi(code) ? `${code} · 先解锁密码库` : code);
+    if (detail()) detailMessage.set(code);
+  }
+  function watchFailure() {
+    const epoch = uiEpoch;
+    session.onFailure(code => { if (epoch === uiEpoch) showFailure(code); });
   }
 
   async function run(action: () => Promise<void>) {
@@ -184,10 +198,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     catch (error) {
       if (epoch === uiEpoch) {
         const code = errorCode(error);
-        if (code === "WORKER_TIMEOUT") clearUi();
-        status.set(code);
-        if (props.globalSearch) globalMessage.set(code === "WORKER_TIMEOUT" ? "WORKER_TIMEOUT · 先解锁密码库" : code);
-        if (detail()) detailMessage.set(code);
+        showFailure(code);
       }
     }
   }
@@ -224,6 +235,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     unlocked.set(false);
     setEditorTarget("");
     rows.set([]);
+    query.set("");
     password.set("");
     timing.set("");
     status.set("已锁库");
@@ -263,21 +275,25 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
   function audit(code: string) { race.set(code); props.onAudit?.(code); }
   async function startRace(kind: string) {
     if (kind !== "unlock" && (!ticket || !selected)) { audit("LOCKED_OR_BUSY"); return; }
+    const secret = password();
+    if (kind === "unlock") { clearUi(); watchFailure(); }
+    const epoch = uiEpoch;
     try {
       session.armBarrier(kind);
-      const pending = kind === "unlock" ? session.unlock(session.beginUnlock(), password())
+      const pending = kind === "unlock" ? session.unlock(session.beginUnlock(), secret)
         : kind === "read" ? session.readField(ticket!, selected, "UserName")
         : kind === "page" ? session.page(ticket!, "", 0, 2)
         : kind === "copy" ? session.copySecret(ticket!, selected)
         : session.saveCopy(ticket!, password());
       password.set("");
       const completion = pending.then(() => audit("RACE_DELIVERED"), error => {
+        if (epoch === uiEpoch) showFailure(errorCode(error));
         audit(errorCode(error)); session.releaseBarrier();
       });
       await session.waitBarrier();
       audit("屏障已到达");
       await completion;
-    } catch (error) { audit(errorCode(error)); session.releaseBarrier(); }
+    } catch (error) { if (epoch === uiEpoch) showFailure(errorCode(error)); audit(errorCode(error)); session.releaseBarrier(); }
   }
   // 状态点：失败（错误文案或 Rust 错误码）用警示色，进行中和待解锁用弱化色，其余用强调色。
   const statusColor = () => /^(错误|[A-Z_]+$)/.test(status()) ? palette().warning
@@ -305,6 +321,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
         <Button testID="unlock" label="解锁" kind="primary" grow onPress={() => {
       const secret = password();
       clearUi();
+      watchFailure();
       return run(async () => {
       status.set("解锁中");
       const epoch = uiEpoch;
@@ -331,6 +348,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
       <Row>
         <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: statusColor() }} />
         <Text style={{ fontSize: 13, color: palette().text }}>{status()}</Text>
+        <Text testID="vault-state" style={{ fontSize: 13, color: palette().muted }}>{unlocked() ? "授权：已解锁" : "授权：已锁库"}</Text>
       </Row>
     </Card>
     <Card title="条目">

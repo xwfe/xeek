@@ -165,6 +165,12 @@ python3.12 -B tests/nsh_candidate/inventory.py "$HOME/nsh-k090"
 
 当前 Web 实现与结果见 [K093](../../adr/evidence/K093.md)：NSH Web VaultSession 经同源 Worker bridge 请求 K070 核心；原生实现单列 native.rs。只验证 Linux Chrome 156 headless，K093 为 DOING，不是生产 writer 或 Web 完整验收。需要固定 NSH CLI、wasm-bindgen **0.2.129**、wasm32 target、用户级 LLVM 与 tests/web_storage 的锁定 Node 依赖。
 
+锁定失败统一经 `showFailure → lock → clearUi` 撤销 UI 票据、列表、搜索词/结果、编辑值、详情已读字段和密码，并显示“授权：已锁库”。终止类固定码 `WORKER_FAILED`、`WORKER_TIMEOUT`、`UNLOCK_FAILED`、当前代次的 `STALE_SESSION`/`SESSION_INACTIVE` 不降级为 `OPERATION_FAILED`；其它未知错误仍脱敏，`FIELD_NOT_FOUND`/`LOCKED_OR_BUSY` 不冒充撤权。详情和全局搜索的局部 catch 会向统一处理重抛终止错误，旧 UI 代次不能清除新会话。
+
+普通与屏障解锁均在 `beginUnlock` 前清除旧显示。Web 的 `error`/`messageerror` 终止 Worker，并通过 Rust `onFailure` 固定码回调通知 UI，即使没有在途请求也清屏锁库；回调绑定本次 UI 代次，不能撤销更新的授权。原生没有独立 Worker 事件，后台任务失败经 Result 交付同一处理。无错误事件的 Worker 自行 `close()`/外部终止只能在下一次请求的既有 10 秒截止（open 为 60 秒）被发现，不能声称浏览器提供了即时退出通知。Worker 协议和超时时长未改。
+
+`drive-nsh-timeout.mjs` 默认保留六个超时反例，并覆盖崩溃、WASM trap、发送失败、messageerror、静默退出、空闲崩溃/反序列化事件、错误口令、构造/ready/open 失败和畸形字段回复；可用第三参数单跑一个模式。崩溃在网络响应里的测试 Worker 中真实抛错；messageerror 与构造/发送失败通过浏览器测试替身确定性触发，不宣称模拟了浏览器进程级崩溃。每个 UI 反例断言字段/密码/列表/搜索清空、授权锁定、搜索禁用及 Worker/CDP Worker 为零，原六例的时长、旧票据、无 pageerror 断言保留。
+
 在仓库根运行（OUT 必须尚不存在）：
 
 ```sh

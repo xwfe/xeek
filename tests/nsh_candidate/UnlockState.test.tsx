@@ -28,3 +28,48 @@ test("已解锁后错误主密码撤销搜索状态，再解锁可恢复", async
   await app.press("id:global-submit");
   await app.waitFor("text:本页 1 项");
 });
+
+test("错误主密码清除已显示密码、字段与列表", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 1000 });
+  await app.type("id:vault-password", "keex-synthetic-V41-VAULT");
+  await app.press("id:unlock");
+  await app.waitFor("text:摘要已加载");
+  await app.type("id:search", "登录 Login");
+  await app.press("id:search-submit");
+  await app.waitFor("text:摘要已加载");
+  await app.press("id:read");
+  await app.waitFor("text:单字段已读取");
+  await app.press("id:summary-row-0");
+  await app.press("id:detail-read-UserName");
+  await app.waitFor("text:synthetic-user");
+  await app.press("id:detail-read-Password");
+  await app.waitFor("id:detail-copy");
+  await app.type("id:vault-password", "wrong-synthetic");
+  await app.press("id:unlock");
+  await app.waitFor("text:UNLOCK_FAILED");
+  expect(app.shows("id:entry-detail")).toBe(false);
+  expect(app.shows("id:summary-row-0")).toBe(false);
+  expect(app.value("id:field")).toBe("");
+  expect(app.value("id:vault-password")).toBe("");
+  expect(app.texts()).not.toContain("synthetic-user");
+  await app.press("id:global-open");
+  expect(app.enabled("id:global-submit")).toBe(false);
+});
+
+test("屏障解锁也在撤销授权时清空旧显示", async () => {
+  const app = await open("./SecurityApp.tsx", { width: 1280, height: 1500 });
+  await app.type("id:vault-password", "keex-synthetic-V41-VAULT");
+  await app.press("id:unlock");
+  await app.waitFor("text:摘要已加载");
+  await app.press("id:read");
+  await app.waitFor("text:单字段已读取");
+  await app.type("id:vault-password", "wrong-synthetic");
+  await app.press("id:race-unlock");
+  await app.waitFor("text:审计 屏障已到达");
+  expect(app.value("id:field")).toBe("");
+  expect(app.shows("id:summary-row-0")).toBe(false);
+  await app.press("id:release-barrier");
+  await app.waitFor("text:审计 UNLOCK_FAILED");
+  await app.press("id:global-open");
+  expect(app.enabled("id:global-submit")).toBe(false);
+});

@@ -43,7 +43,7 @@ struct Link {
     worker: Worker,
     waiting: Waiting,
     next: Cell<u32>,
-    closed: Cell<bool>,
+    closed: Rc<Cell<bool>>,
     ready: RefCell<Option<oneshot::Receiver<Reply>>>,
     _message: Closure<dyn FnMut(MessageEvent)>,
     _error: Closure<dyn FnMut(web_sys::Event)>,
@@ -58,7 +58,7 @@ fn set(object: &Object, key: &str, value: impl Into<Js>) {
 }
 
 impl Link {
-    fn spawn() -> Result<Self, String> {
+    fn spawn(failure: Option<Callback<String>>) -> Result<Self, String> {
         let options = WorkerOptions::new();
         options.set_type(WorkerType::Module);
         let worker =
@@ -88,21 +88,41 @@ impl Link {
                 let _ = sender.send(reply);
             }
         });
+        let closed = Rc::new(Cell::new(false));
         let error = Closure::<dyn FnMut(web_sys::Event)>::new({
             let waiting = waiting.clone();
-            move |_| {
+            let closed = closed.clone();
+            let worker = worker.clone();
+            move |event: web_sys::Event| {
+                event.prevent_default();
+                if closed.replace(true) {
+                    return;
+                }
+                worker.terminate();
                 for (_, sender) in waiting.borrow_mut().drain() {
                     let _ = sender.send(Err(Failure::Gone));
+                }
+                if let Some(callback) = &failure {
+                    callback.post("WORKER_FAILED".to_owned());
                 }
             }
         });
         worker.set_onmessage(Some(message.as_ref().unchecked_ref()));
         worker.set_onerror(Some(error.as_ref().unchecked_ref()));
+        if worker
+            .add_event_listener_with_callback("messageerror", error.as_ref().unchecked_ref())
+            .is_err()
+        {
+            worker.terminate();
+            worker.set_onmessage(None);
+            worker.set_onerror(None);
+            return Err("WORKER_FAILED".into());
+        }
         Ok(Self {
             worker,
             waiting,
             next: Cell::new(READY + 1),
-            closed: Cell::new(false),
+            closed,
             ready: RefCell::new(Some(receiver)),
             _message: message,
             _error: error,
@@ -159,6 +179,9 @@ impl Link {
         self.worker.terminate();
         self.worker.set_onmessage(None);
         self.worker.set_onerror(None);
+        let _ = self.worker.remove_event_listener_with_callback(
+            "messageerror", self._error.as_ref().unchecked_ref(),
+        );
         self.waiting.borrow_mut().clear();
     }
 }
@@ -172,6 +195,7 @@ impl Drop for Link {
 #[class]
 /// 仅连接固定 L0 样本的合成会话。
 pub struct VaultSession {
+    failure: Option<Callback<String>>,
     binding: u32,
     epoch: u32,
     link: Option<Rc<Link>>,
@@ -261,6 +285,7 @@ impl VaultSession {
     /// 创建已锁定的独立绑定。
     pub fn new() -> Self {
         Self {
+            failure: None,
             binding: NEXT_BINDING.fetch_add(1, Ordering::Relaxed),
             epoch: 0,
             link: None,
@@ -294,6 +319,11 @@ impl VaultSession {
         self.ticket()
     }
 
+    /// 无在途请求时也向 UI 交付 Worker 失效状态。
+    pub fn on_failure(&mut self, #[args(code)] listener: Callback<String>) {
+        self.failure = Some(listener);
+    }
+
     pub fn set_active(&mut self, active: bool) {
         if !active && self.active {
             self.lock();
@@ -320,7 +350,7 @@ impl VaultSession {
             if s.link.is_some() {
                 return Err("LOCKED_OR_BUSY".to_owned());
             }
-            let link = Rc::new(Link::spawn()?);
+            let link = Rc::new(Link::spawn(s.failure.clone())?);
             s.link = Some(link.clone());
             Ok(link)
         })?;

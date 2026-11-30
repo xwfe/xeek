@@ -111,6 +111,9 @@ impl VaultSession {
         self.ticket()
     }
 
+    /// 原生后台任务通过请求的 Result 交付失败，没有独立 Worker 事件。
+    pub fn on_failure(&mut self, #[args(code)] _listener: Callback<String>) {}
+
     pub fn set_active(&mut self, active: bool) {
         if !active && self.active {
             self.lock();
