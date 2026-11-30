@@ -6,7 +6,9 @@
 import os, pathlib, plistlib, shutil, subprocess, sys
 
 here = pathlib.Path(__file__).resolve().parent
-source, output = map(pathlib.Path, sys.argv[1:3])
+source, output = (pathlib.Path(path).resolve() for path in sys.argv[1:3])
+if source == output or source in output.parents or output in source.parents:
+    raise SystemExit("输入和输出目录不能重叠")
 target = "aarch64-apple-ios-sim"
 
 subprocess.run(["cargo", "build", "--release", "--locked", "--target", target,
