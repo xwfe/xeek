@@ -85,7 +85,26 @@ def filled(username, password):
 
 
 def type_master_password(text):
-    wait(lambda nodes: "主密码" in nodes or "解锁失败" in nodes)
+    tapped = False
+
+    def ready(nodes):
+        nonlocal tapped
+        if "主密码" not in nodes and "解锁失败" not in nodes:
+            return False
+        root = ET.fromstring(adb("shell", "cat", "/sdcard/k007.xml"))
+        edits = root.iterfind(f".//node[@package='{PROVIDER}'][@class='android.widget.EditText']")
+        field = next((edit for edit in edits if edit.get("password") == "true"), None)
+        if field is None:
+            return False
+        if field.get("focused") == "true" and "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+            return True
+        if not tapped:
+            left, top, right, bottom = map(int, re.findall(r"\d+", field.attrib["bounds"]))
+            adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+            tapped = True
+        return False
+
+    wait(ready)
     adb("shell", "input", "text", text)
     tap("解锁")
 

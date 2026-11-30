@@ -10,6 +10,10 @@
 
 ## 现在在哪
 
+### K007：Android 模拟器解锁回归复测
+
+排除自身 Autofill 目标、提前聚焦主密码框后，增加 probe 的 IME 就绪同步。候选首次复测第 9 轮遇到系统「应用无响应」，随后模拟器离线；没有足够证据归因。保持候选不变，在带宿主与来宾监测的单 `keex35` 上从头串行复测，通行密钥组 20 轮 `7/7`、完整组 10 轮 `30/30`，均未失败或中断。两类解锁失败与限制见 [K007 证据](evidence/K007.md)。K007 仍为 DOING，真机、发行签名、真实依赖方和安全复核未验收。
+
 ### 2026-11-29：K092 / K007 / K008 结果汇总
 
 - **K092 保持 TODO：** K091 前置未齐，只汇总独立实验切片。[Windows](evidence/K092_WINDOWS.md) 为 Windows Server 2022 Standard 21H2 build 20348 / cloud-hypervisor 虚拟机，两种宿主均未签名；[Apple](evidence/K092_APPLE.md) 为 macOS 26.6.2 / Apple M4 Pro 虚拟机、Xcode 26.6，及 iPhone 17 / iOS 26.5 模拟器，应用包均 ad hoc 签名；[Android](evidence/K092_ANDROID.md) 为 Android 35 模拟器 debug 包。Windows/Apple 已对照默认与实验宿主、包内资源/空 grants 和原生事件直调 Rust 的最小撤权通路；Android 仍经 JS。直调只拒绝旧授权，不会立即清除已显示内容或解密内存，不等于正式 Swift/Kotlin 跨平台接口。
