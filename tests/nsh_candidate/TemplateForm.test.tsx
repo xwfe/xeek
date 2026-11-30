@@ -1,5 +1,30 @@
 import { expect, open, test } from "nsh/test";
 
+for (const width of [390, 900, 1280]) {
+  test(`页头新增四页一致并恢复键盘焦点 ${width}`, async () => {
+    const app = await open("./App.tsx", { platform: "linux", width, height: 900 });
+    expect(app.shows("id:app-header")).toBe(true);
+    for (let index = 0; index < 4; index++) {
+      await app.press(`id:tab-${index}`);
+      expect(app.shows("id:new-open")).toBe(true);
+      await app.press("id:new-open");
+      expect(app.shows("id:new-open")).toBe(false);
+      await app.type("id:form-title", "合成页头草稿");
+      await app.press("id:form-close");
+      await app.keyboard.press("enter");
+      expect(app.shows("id:template-form")).toBe(true);
+      expect(app.value("id:form-title")).toBe("");
+      await app.keyboard.press("escape");
+      await app.keyboard.press("enter");
+      expect(app.shows("id:template-form")).toBe(true);
+      await app.press("id:form-close");
+    }
+    await app.press("id:tab-4");
+    expect(app.shows("id:new-open")).toBe(false);
+    expect(app.requests().length).toBe(0);
+  });
+}
+
 test("表单禁用保存、清空与关闭后不保留输入", async () => {
   const app = await open("./App.tsx");
   await app.press("id:new-open");
