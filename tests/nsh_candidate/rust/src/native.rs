@@ -16,24 +16,44 @@ use crate::{fixture, PageResult, Summary, Ticket, BUDGET, LIMIT, NEXT_BINDING, S
 
 // 宿主撤权代数。测试里按线程隔离，避免并行用例互相撤权。
 #[cfg(not(test))]
-static HOST_REVOCATION: AtomicU32 = AtomicU32::new(0);
+static HOST_REVOCATION: std::sync::LazyLock<Arc<AtomicU32>> =
+    std::sync::LazyLock::new(|| Arc::new(AtomicU32::new(0)));
 #[cfg(test)]
-thread_local!(static HOST_REVOCATION: AtomicU32 = const { AtomicU32::new(0) });
+thread_local!(static HOST_REVOCATION: Arc<AtomicU32> = Arc::new(AtomicU32::new(0)));
+
+fn host_generation() -> Arc<AtomicU32> {
+    #[cfg(not(test))]
+    return HOST_REVOCATION.clone();
+    #[cfg(test)]
+    HOST_REVOCATION.with(Arc::clone)
+}
 
 fn host_revocation() -> u32 {
-    #[cfg(not(test))]
-    return HOST_REVOCATION.load(Ordering::SeqCst);
-    #[cfg(test)]
-    HOST_REVOCATION.with(|value| value.load(Ordering::SeqCst))
+    host_generation().load(Ordering::SeqCst)
 }
 
 /// 宿主原生线程直接撤权（K092 Windows 最小实验）：不经 JS，此前发出的票据全部失效。
 /// 只让后续校验失败；已解密的库要等下一次操作或 `lock` 才丢弃，界面状态也不会自己更新。
 pub fn host_revoke() {
-    #[cfg(not(test))]
-    HOST_REVOCATION.fetch_add(1, Ordering::SeqCst);
-    #[cfg(test)]
-    HOST_REVOCATION.with(|value| value.fetch_add(1, Ordering::SeqCst));
+    host_generation().fetch_add(1, Ordering::SeqCst);
+}
+
+struct OutputPermit {
+    generation: Arc<AtomicU32>,
+    epoch: u32,
+    host: Arc<AtomicU32>,
+    revocation: u32,
+}
+
+impl OutputPermit {
+    fn run<T>(&self, write: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+        if self.generation.load(Ordering::SeqCst) != self.epoch
+            || self.host.load(Ordering::SeqCst) != self.revocation
+        {
+            return Err("STALE_SESSION".into());
+        }
+        write()
+    }
 }
 
 #[class]
@@ -309,18 +329,20 @@ impl VaultSession {
                 return Err(error);
             }
         };
-        let generation = this.with(|s| s.generation.clone());
+        let permit = this.with(|s| OutputPermit {
+            generation: s.generation.clone(),
+            epoch: ticket.epoch,
+            host: host_generation(),
+            revocation: s.host_revocation,
+        });
         let output_ticket = ticket.clone();
-        let copy = blocking(move || -> Result<String, String> {
+        let copy = blocking(move || permit.run(|| -> Result<String, String> {
             use std::io::Write;
             fs::create_dir_all(&dir).map_err(|_| "SAVE_IO")?;
             let stamp = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_err(|_| "CLOCK")?
                 .as_nanos();
-            if generation.load(Ordering::SeqCst) != output_ticket.epoch {
-                return Err("STALE_SESSION".into());
-            }
             let name = format!("copy-{}-{stamp}.kdbx", output_ticket.binding);
             let mut file = fs::OpenOptions::new()
                 .write(true)
@@ -335,7 +357,7 @@ impl VaultSession {
             )
             .map_err(|_| "SAVE_IO")?;
             Ok(name)
-        })
+        }))
         .await
         .map_err(|_| "WORKER_FAILED")?;
         this.with_mut(|s| s.accept(&ticket, vault))?;

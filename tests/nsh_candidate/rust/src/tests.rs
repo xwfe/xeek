@@ -4,6 +4,20 @@ use std::time::Instant;
 
 const PASSWORD: &str = "keex-synthetic-V41-VAULT";
 
+#[test]
+fn queued_copy_rejects_host_revocation_on_writer_thread() {
+    let session = VaultSession::new();
+    let permit = OutputPermit {
+        generation: session.generation.clone(),
+        epoch: session.epoch,
+        host: host_generation(),
+        revocation: host_revocation(),
+    };
+    host_revoke();
+    let result = std::thread::spawn(move || permit.run(|| Ok("copy written"))).join().unwrap();
+    assert_eq!(result, Err("STALE_SESSION".into()));
+}
+
 fn opened() -> Vault {
     Vault::open(FIXTURE, PASSWORD, None, BUDGET).unwrap()
 }
