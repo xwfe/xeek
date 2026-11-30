@@ -162,7 +162,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 class Server(http.server.ThreadingHTTPServer):
-    address_family = socket.AF_INET6
+    address_family = socket.AF_INET
 
     def server_bind(self):
         # 标准库在这里反查主机名，本机上会卡几十秒；实验不需要。
@@ -186,11 +186,11 @@ def certificate():
 
 def main():
     certificate()
-    secure = Server(("::", 443), Handler)
+    secure = Server(("127.0.0.1", 443), Handler)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(SITE / "leaf.pem", SITE / "leaf.key")
     secure.socket = context.wrap_socket(secure.socket, server_side=True)
-    threading.Thread(target=Server(("::", 80), Handler).serve_forever, daemon=True).start()
+    threading.Thread(target=Server(("127.0.0.1", 80), Handler).serve_forever, daemon=True).start()
     print("serving", ", ".join(f"https://{host}/" for host in HOSTS), f"and http://{build.HOST}/", flush=True)
     secure.serve_forever()
 
