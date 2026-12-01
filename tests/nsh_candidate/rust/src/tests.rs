@@ -21,11 +21,11 @@ fn preparing_copy_directory_rechecks_lock_and_host_revocation() {
         let receipt = dir.join("receipt-baseline.json");
         fs::write(&receipt, b"original receipt").unwrap();
         let copy = dir.join("copy.kdbx");
-        let result = permit.write_copy(&copy, b"synthetic copy", &receipt, b"new receipt", || {
+        let result = permit.write_copy(&copy, b"synthetic copy", || {
             fs::create_dir_all(&dir)?;
             if revoke_host { host_revoke(); } else { session.lock(); }
             Ok(())
-        });
+        }).map(|pending| pending.commit(&permit, &receipt, b"new receipt")).and_then(|result| result);
         let exists = copy.exists();
         let unchanged = fs::read(&receipt).unwrap() == b"original receipt";
         fs::remove_dir_all(&dir).unwrap();
@@ -49,22 +49,63 @@ fn copy_writer_handles_empty_bytes_collision_and_io_failure() {
     let copy = dir.join("copy.kdbx");
     let receipt = dir.join("receipt.json");
     for bytes in [b"synthetic copy".as_slice(), b"".as_slice()] {
-        permit.write_copy(&copy, bytes, &receipt, b"receipt", || Ok(())).unwrap();
+        permit.write_copy(&copy, bytes, || Ok(())).unwrap().commit(&permit, &receipt, b"receipt").unwrap();
         assert_eq!(fs::read(&copy).unwrap(), bytes);
         assert_eq!(fs::read(&receipt).unwrap(), b"receipt");
-        assert_eq!(permit.write_copy(&copy, b"replacement", &receipt, b"changed", || Ok(())), Err("SAVE_IO".into()));
+        assert_eq!(permit.write_copy(&copy, b"replacement", || Ok(())).err().as_deref(), Some("SAVE_IO"));
         assert_eq!(fs::read(&copy).unwrap(), bytes);
         assert_eq!(fs::read(&receipt).unwrap(), b"receipt");
         fs::remove_file(&copy).unwrap();
     }
-    assert_eq!(permit.write_copy(&copy, b"copy", &dir, b"receipt", || Ok(())), Err("SAVE_IO".into()));
+    assert_eq!(permit.write_copy(&copy, b"copy", || Ok(())).unwrap().commit(&permit, &dir, b"receipt"), Err("SAVE_IO".into()));
     assert!(!copy.exists());
     assert_eq!(fs::read(&receipt).unwrap(), b"receipt");
     session.lock();
-    assert_eq!(permit.write_copy(&copy, b"copy", &receipt, b"changed", || panic!("stale preparation")), Err("STALE_SESSION".into()));
+    assert_eq!(permit.write_copy(&copy, b"copy", || panic!("stale preparation")).err().as_deref(), Some("STALE_SESSION"));
     assert!(!copy.exists());
     assert_eq!(fs::read(&receipt).unwrap(), b"receipt");
     fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn completed_copy_is_discarded_if_lock_precedes_accept() {
+    for revoke_host in [false, true] {
+    for before_accept in [false, true] {
+    for existing_directory in [false, true] {
+    let mut session = VaultSession::new();
+    let ticket = session.ticket();
+    let permit = OutputPermit {
+        generation: session.generation.clone(),
+        epoch: session.epoch,
+        host: host_generation(),
+        revocation: host_revocation(),
+    };
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+        "target/test-completed-{}-{}", std::process::id(), session.binding
+    ));
+    fs::create_dir_all(&root).unwrap();
+    let receipt = root.join("receipt.json");
+    fs::write(&receipt, b"original receipt").unwrap();
+    let dir = root.join("new/nested");
+    if existing_directory { fs::create_dir_all(&dir).unwrap(); }
+    let copy = dir.join("copy.kdbx");
+    let pending = permit.write_copy(&copy, b"synthetic copy", || Ok(())).unwrap();
+    assert!(copy.exists());
+    assert_eq!(fs::read(&receipt).unwrap(), b"original receipt");
+    if !before_accept { session.accept(&ticket, opened()).unwrap(); }
+    if revoke_host { host_revoke(); } else { session.lock(); }
+    if before_accept {
+        assert_eq!(session.accept(&ticket, opened()).err().as_deref(), Some("STALE_SESSION"));
+        pending.discard().unwrap();
+    } else {
+        assert_eq!(pending.commit(&permit, &receipt, b"new receipt"), Err("STALE_SESSION".into()));
+    }
+    let state = (copy.exists(), root.join("new").exists(), fs::read(&receipt).unwrap());
+    fs::remove_dir_all(&root).unwrap();
+    assert_eq!(state, (false, existing_directory, b"original receipt".to_vec()));
+    }
+    }
+    }
 }
 
 #[test]
