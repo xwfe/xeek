@@ -2,6 +2,24 @@
   "version": 1,
   "approved_files": [
     {
+      "kind": "synthetic-kdbx",
+      "path": "tests/fixtures/kdbx/of262-official-base.kdbx",
+      "reason": "K003 官方 KeePass 合成新建；公开口令、来源和摘要见 official_keepass_manifest.json；不是生产库。",
+      "sha256": "ac31c5d01a38b298e40f2a9542203f5098c9690f4a7d75c1a0706ab399d3a8f7"
+    },
+    {
+      "kind": "synthetic-kdbx",
+      "path": "tests/fixtures/kdbx/of262-rust-edit.kdbx",
+      "reason": "K003 官方合成库经八补丁 Rust 编辑；公开口令、来源和摘要见 official_keepass_manifest.json；写入闸门关闭。",
+      "sha256": "d4f19bd2ff4ac6f06777979ae98b17d294e6b3c8c1545104b593781de2c8544c"
+    },
+    {
+      "kind": "synthetic-kdbx",
+      "path": "tests/fixtures/kdbx/of262-official-reedit.kdbx",
+      "reason": "K003 官方客户端重开再编辑的公开合成库；公开口令、来源和摘要见 official_keepass_manifest.json；不是无损批准。",
+      "sha256": "a329a63c52e0d6f37a0d01a775f8ebf52caa97f46adb43728bc1ae84c783611d"
+    },
+    {
       "kind": "design-binary",
       "path": "adr/design/stitch_.zip",
       "reason": "已提交的原始设计素材；与 HEAD 固定字节一致，不执行归档内文件、不作 OCR 或内容解包。",
@@ -622,6 +640,24 @@
   ],
   "text_exceptions": [
     {
+      "path": "adr/evidence/K003.md",
+      "sha256": "1878d421865f9b25b685d1abeac9215b5ec899e6ca6bf5060061e662de390fc9",
+      "rules": ["IPPublicDetector"],
+      "reason": "官方实验记录中的公开 Mono 工具版本号，不是网络地址或凭据。"
+    },
+    {
+      "path": "tests/fixtures/kdbx/official_keepass_manifest.json",
+      "sha256": "550f50e342765ec5a2db20dd0c59abfca9ccca1124938fe36532e7cd63485ae8",
+      "rules": ["HexHighEntropyString", "Base64HighEntropyString", "KeywordDetector", "IPPublicDetector"],
+      "reason": "已核官网归档哈希、公开合成口令与 UUID、来源摘要及公开工具版本；保留原始差异，不含用户数据。"
+    },
+    {
+      "path": "tests/rust_preservation/official_roundtrip.py",
+      "sha256": "5e6ed5f414c48dcef21cac7e5e9c4879753de895e8a55608449b69642d9c5f29",
+      "rules": ["HexHighEntropyString", "KeywordDetector", "IPPublicDetector"],
+      "reason": "仅固定官网归档哈希、公开合成口令与 Mono 工具版本，生成器拒绝覆盖；不接真实数据。"
+    },
+    {
       "path": "adr/design/original-sha256.json",
       "sha256": "8c6a848c36b1555c3165658b6da3bab007be9f984587df60444f08e67f413ffe",
       "rules": [
@@ -688,7 +724,7 @@
     },
     {
       "path": "tests/fixtures/kdbx/matrix_manifest.json",
-      "sha256": "170fb86d39f792939a7f770e20b3c16cdabfb97be0b0574cc5e16ee60583fc10",
+      "sha256": "7c3eea2293c2a10fa40a245d95620284c0f9b7aa290183b4e0b5c79777240457",
       "rules": [
         "Base64HighEntropyString",
         "HexHighEntropyString",
@@ -698,7 +734,7 @@
     },
     {
       "path": "tests/fixtures/kdbx/rust_writer_manifest.json",
-      "sha256": "8336f1a510b6ecc6ee758116005c9375f7a117a0c5081a55efe6467589a3d78b",
+      "sha256": "280450ba4aaddeca0bb3cd20a8bdb1ee55e1b6af0b77d38cd9bcfc1add26c975",
       "rules": [
         "HexHighEntropyString",
         "KeywordDetector"
@@ -707,7 +743,7 @@
     },
     {
       "path": "tests/fixtures/kdbx/source.py",
-      "sha256": "573dac287a1fef2ef547e2b8c0a726119ac2a6a1584c69edd9c4eddf99803769",
+      "sha256": "f12ecc13b2fe1dff9db76a5818f1510939c9b06bf096530084332c03d4b55b5e",
       "rules": [
         "KeywordDetector",
         "PrivateKeyDetector"
@@ -725,7 +761,7 @@
     },
     {
       "path": "tests/fixtures/kdbx/v4_payload_manifest.json",
-      "sha256": "cdc4873692b394bc555944efc6188c43a69f713754e4be441105ea05e9c4fd6b",
+      "sha256": "823cb31432154e05113bf32bdcbe21e1190820051ec17b7c6733eb1d2c484e7f",
       "rules": [
         "HexHighEntropyString",
         "KeywordDetector"
@@ -734,7 +770,7 @@
     },
     {
       "path": "tests/fixtures/kdbx/v4_payload.py",
-      "sha256": "298d78a5f684fd978747f01b29391882a69fddb2837a8d530108f04a04169864",
+      "sha256": "e58b337ef21710dfccdd50915caaf7ccab9e07c1932f48dee568082d6029803c",
       "rules": [
         "HexHighEntropyString"
       ],
@@ -751,7 +787,7 @@
     },
     {
       "path": "tests/fixtures/kdbx/vault_manifest.json",
-      "sha256": "42cb8a6860f07c00e4c382c9a29645fa535652d5765486fc3e78df93983b1539",
+      "sha256": "6ae059a40827a07c96a236bfb6f697e033a0289ea0dec061505cdd318bc4afcd",
       "rules": [
         "Base64HighEntropyString",
         "HexHighEntropyString",
@@ -801,7 +837,7 @@
     },
     {
       "path": "tests/kdbx_oracle/tests/test_reference_writer.py",
-      "sha256": "6cc8a99ffa0c6ca6aa088af4a54ec68e6b3b8872033b6b160766c12398a67ebd",
+      "sha256": "42c6045e4c1f9adfad65e75d48cc01446bf8d0a0a8dab312b43d3810e4e56f20",
       "rules": [
         "Base64HighEntropyString",
         "HexHighEntropyString",
@@ -945,7 +981,7 @@
     },
     {
       "path": "tests/vault_domain/test_matrix_generation.py",
-      "sha256": "95e513b2f8fbff6a0c28c1154449e5ac5eb944f08b15e0c6088fa6db7d823419",
+      "sha256": "e274c116e2aa7f63cbc1b0a0a85eaa68f3b3bbf9f71cfb786c59dd23540459ba",
       "rules": [
         "HexHighEntropyString"
       ],
@@ -1010,7 +1046,7 @@
     },
     {
       "path": "tests/fixtures/kdbx/dart_writer_manifest.json",
-      "sha256": "5be1ddd5fc69d974dd201375f1072a2f8193f17f7febf4b2bb7bbe11ebb466d1",
+      "sha256": "402d2f6eb71d48a2bf98e3ae3d41d10baebaf42501cd7245e11305106514ad87",
       "rules": [
         "HexHighEntropyString",
         "KeywordDetector"
@@ -1019,7 +1055,7 @@
     },
     {
       "path": "tests/kdbx_oracle/tests/test_dart_candidate.py",
-      "sha256": "ff93e85048f426c9616ef5301a461c86cd500660da2b643f6a50c235e3a3924f",
+      "sha256": "fb37c82f07fb006c9461fb7fedf25e9fa00d0f883d3c56043163531ae254ce8d",
       "rules": [
         "Base64HighEntropyString",
         "KeywordDetector"

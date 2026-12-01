@@ -12,10 +12,11 @@
 | --- | --- | --- | --- |
 | [K001](evidence/K001.md) | REVIEW | 威胁模型、能力矩阵、真实数据规则，含个人资料/Web 与 NSH/桌面增量 | 人工独立复核（目前只有同型号模型复核） |
 | [K002](evidence/K002.md) | REVIEW | 合成样本、只读 oracle 与语义比较器；Argon2d/id 与外层 ChaCha20 读取；4.x 认证负载 278 案；提交前秘密扫描 | 官方 KeePass、KeeAgent、手机客户端写的样本及剩余参数；人工独立复核 |
-| [K003](evidence/K003.md) | DOING | 双候选对照与最小反例；[隔离 Rust 补丁](evidence/K003_RUST_PATCH.md)已修图标双字段、历史顺序、附件删除/替换的历史引用和组/条目写出顺序，原 12 组矩阵往返无差异；带不过去的 XML 拒绝保存，内层流不可信的文件拒绝打开；历史裁剪与 KeePassXC 对照一致；同一秒内连续编辑不再在合并时丢历史；与 KeePassXC 轮流编辑补丁库侧无差异；文件头设置原样保留；写入闸门关闭 | 官方 KeePass/手机客户端样本未跑；_merge、旧格式写回未验证；依赖 K002/K069 尚未 DONE |
+| [K003](evidence/K003.md) | DOING | 双候选对照与最小反例；[隔离 Rust 补丁](evidence/K003_RUST_PATCH.md)已覆盖图标、历史/附件引用、写出顺序、未知内容拒绝、历史裁剪与编辑时间，原 12 组矩阵及 KeePassXC 轮流编辑补丁库侧无差异，文件头保留；官方 KeePass/KPScript 2.62 用户级合成往返登记 3 份样本，Null/null 表示差异单列；原版与八补丁联合 _merge 两缺陷均经保存/重开/独立 oracle 复现；联合构建及原 16 项 API 测试通过，另证历史排序冲突持久化；写入闸门关闭 | 官方富功能/KeeAgent/手机客户端覆盖；Null/null 独立复核；_merge 缺陷修补、统一历史顺序/引用重建与冲突/删除/移动/图标/历史同时间完整矩阵；本 Linux 全量 Python 回归仍缺 CLI 且有生成环境/哈希失败；旧格式写回未验证；依赖 K002/K069 未 DONE，不得标 DONE |
 | [K004](evidence/K004.md) | DOING | 同一份 Rust 核心接 Flutter、Kotlin、Swift；Android 真机上 Flutter 主进程和不加载 Flutter 的 Kotlin 进程都通过独立核对；解锁前 KDF 预算检查、panic 防护 | iOS 暂停（优先级最低）；真正的自动填充服务（K007）；动态库打包方式；NSH 主 UI 桥另由 K091 验证 |
 | [K007](evidence/K007.md) | DOING | Android 35 x86_64 Google APIs 模拟器、debug 签名包、KDBX 4.1 合成库；Kotlin 填充/凭据提供服务直调 Rust，不加载 NSH/QuickJS/Flutter；系统界面 30/30（填充 13、密码 10、通行密钥 7），ES256 合成依赖方创建、保存重开与验签 | BLOCKED：Android 14+ 真机、真实依赖方正反测试、发行签名与独立安全复核；解除条件见下表。普通 App 通行密钥/Digital Asset Links、保存密码、真实浏览器、包可见性/熄屏广播时序/备份标志等未齐；不是真实网站或生产验收 |
 | [K008](evidence/K008.md) | DOING | iPhone 17 / iOS 26.5 模拟器、ad hoc 签名；主程序与凭据扩展分目标直调 Rust；密码填充正常路径、取消/错口令、终止主程序、App Group/Keychain 访问组已测；epoch 撤权仅为宿主机直接改容器文件的模拟 | BLOCKED：iOS 真机、发行 entitlement/App Group/Keychain 访问组、App Store 审批、真实用户验证和独立安全复核；解除条件见下表。通行密钥系统流程、索引污染/来源反例、Argon2 预算未测，扩展无自己的超时锁库，不能标 DONE |
+| [K009](evidence/K009.md) | TODO | [ADR-0009 提案](0009-rust-writer-selection.md)：固定候选/许可、历史无损证据、支持矩阵、八补丁成本、替换边界与补证责任；只准备材料，明示全部阻塞，未批准 writer | K003/K004/K007/K008 均未完成；官方/移动富功能来源、严格往返与 merge 缺陷、旧格式策略、逐端保存恢复、上游维护/传递许可与独立裁决未齐；生产写入仍关闭，不因文档准备标 REVIEW/DONE |
 | [K011](evidence/K011_FORUI.md) | DOING | forui 0.27.7 界面预实验：合成数据的五导航、1 万条列表、详情和设置页；28 项组件测试、Android 11 模拟器和三个浏览器的严格 CSP 实测。forui 有 7 处默认值要 keex 补，实验页都补上并验证了；Web 中文字体自托管后正常 | 按 ADR-0008 转为 NSH/TSX 设计系统目标；ForUI 仅保留对照，不再扩建。NSH 的 iOS/读屏/真实中文输入法/性能与 Web 全待 K091/K093 重验；旧 Flutter Web 读屏拼音问题留档；依赖 K010 尚未开始 |
 | [K068](evidence/K068.md) | REVIEW | v1 字段契约与可执行检查器 | 人工独立复核 |
 | [K069](evidence/K069.md) | DOING | 三格式领域库、同 RP 多 Passkey、1k/10k 规模矩阵；尚未判定无损 | 多客户端来源，真机、iOS 扩展和浏览器的资源实测 |
@@ -26,6 +27,8 @@
 | [K091](evidence/K091.md) | DOING | Linux-headless 混合 TSX/Rust runner 实跑；path 复用 wasm_core，合成解锁/分页搜索/单字段读改/保存新副本及严格 oracle 对照通过；1k/10k 实际 TSX→Rust 分页/搜索/编辑副本与切库旧票据拒绝；核心/桥接/渲染提交及可观察延迟分列 | Linux-headless 不计四原生端任何一端通过；Android/iOS/macOS/Windows 构建运行、中文 IME/键盘/读屏、真实布局与 UI 性能未运行；原生宿主 grants、生命周期撤权/敏感输入/签名待逐端验证；不解禁 GN/writer/真实资料 |
 | [K092](evidence/K092.md) | TODO | Linux-headless 撤权/屏障/私有 MemoryClipboard 与 TSX trace 负控制；[Android](evidence/K092_ANDROID.md) 35 模拟器 debug 包；[Windows](evidence/K092_WINDOWS.md) Server 2022 cloud-hypervisor 虚拟机未签名宿主；[Apple](evidence/K092_APPLE.md) macOS 26.6.2 虚拟机及 iPhone 17 / iOS 26.5 模拟器 ad hoc 包。默认/实验宿主对照，Windows/Apple 原生事件直调 Rust 最小撤权通路已测 | K091 前置未完成，保持 TODO；BLOCKED 项与解除条件见下表。masked TSX 原始 trace 明文、macOS 调度中心不撤权等失败项不变；直调只拒绝旧授权，不等于清除 UI/解密内存。Android 仍经 JS，安全输入/IME/读屏/快解锁/系统剪贴板、真机与发行验收未齐，不能标 DONE |
 | [K093](evidence/K093.md) | DOING | NSH Web Worker bridge 与可复现资源组装；Linux Chrome 156 headless 三样本分页/搜索/单字段编辑/下载、真实 receipt、oracle 5/5；错误口令/立即取消/旧句柄拒绝、Worker 归零与 CSP 事件 0；favicon 404 已定位并保留 | K070/K071 前置未 DONE，验收未齐不能标 DONE；Firefox/Safari/移动 Web、读屏/IME/视觉、多标签、Worker trap 后重启、在途请求中途锁库未验证；Web 屏障 UNSUPPORTED_WEB，Worker 不是秘密隔离边界，下载副本不批准生产 writer |
+| [K106](evidence/PR14_REVIEW.md#b3apple-跨进程整库覆盖风险升级未修复) | TODO | Apple App Group 共享库跨进程整库覆盖风险已登记，尚未实施单写者或协调提交 | 依赖 K009，并须先完成 macOS 双进程双向交错验证；生产写入门禁仍关闭，本任务不阻塞当前合并 |
+| [K107](evidence/K107_ANDROID_TALKBACK.md) | TODO | TalkBack 输入框容器与内部 EditText 双停靠已登记；最小复现片段、树摘要和英文上游 issue 草稿齐备，草稿未提交 | 依赖 NSH InputBox 语义映射修复及实测；尚未修复，K091 继续保持 DOING，不以登记任务解除验收或生产门禁 |
 
 表中 P0/P1/P2 为紧急度，S/M/L 为相对规模，均不是阶段编号或人日承诺。K068–K089 是个人资料/Web 增量，细化见 [专项计划](PERSONAL_VAULT_PLAN.md)；K090–K096 是 [ADR-0008](0008-nsh-unified-clients.md) 的 NSH 迁移与桌面交付任务，状态以上表为准。
 
@@ -237,6 +240,18 @@ iOS与Android同期设计；[M01–M24专项子任务](MOBILE_SYNC_TASKS.md)从�
 | K103 | P1/核心+质量/L | K101 | 可选自托管 Relay、时间队列、取消与版本对账 | 无 KDBX；最小元数据、鉴权、租户隔离、撤销、过期清理、离线状态 |
 | K104 | P2/核心+原生/M | K102,K103 | Bark/ntfy/Gotify/Telegram 等按需适配及系统日历/提醒评估 | 每渠道独立权限、测试、取消；Web Push 另做浏览器许可和后台验证 |
 | K105 | P1/质量/L | K102,K103 | 外部通知独立安全评审、端到端故障和部署恢复 | 重复投递、SSRF、重放、端点变更、撤权、失效设备与隐私回归；未通过禁止启用 |
+
+## Apple 共享库跨进程提交
+
+| 编号 | 优先/角色/规模 | 依赖 | 具体工作与交付物 | 验收 |
+| --- | --- | --- | --- | --- |
+| K106 | P0/核心+原生+质量/L | K009；另需先完成 macOS 双进程双向交错验证 | Apple App Group 共享库跨进程单写者或协调提交；背景见 [PR14 B3](evidence/PR14_REVIEW.md#b3apple-跨进程整库覆盖风险升级未修复)：iOS 扩展注册通行密钥与主程序 KDF 实验都从快照整份写回同一文件，没有版本检查，后写可能覆盖先写。交付统一读版本/校验/编辑/提交协议、冲突拒绝与恢复实现及独立审查证据 | TODO；先在 macOS 双进程双向交错验证风险与协议，再覆盖注册/KDF/重置并发、保存失败/取消、锁库、进程终止与恢复；独立核对凭据与 KDF 不静默丢失，原子 rename 不替代版本协调。生产写入门禁仍关闭，本任务不阻塞当前合并 |
+
+## Android 输入框无障碍语义
+
+| 编号 | 优先/角色/规模 | 依赖 | 具体工作与交付物 | 验收 |
+| --- | --- | --- | --- | --- |
+| K107 | P0/UI+原生+质量/M | NSH InputBox 语义映射 | 处理有名称容器与内部 EditText 的 TalkBack 双停靠；[证据与上游 issue 草稿](evidence/K107_ANDROID_TALKBACK.md)。先验证单输入框最小复现，再明确名称、角色和编辑动作的原生归属，修复后单独提交和复测 | TODO；空值/有值、masked、中文组字、左右划、Tab、读取/编辑和名称更新逐项核对；同一逻辑编辑框不重复停靠，不删名称或隐藏编辑能力规避；K091 继续保持 DOING，不能仅凭任务登记或树有名称验收 |
 
 ## 任务领取与证据模板
 

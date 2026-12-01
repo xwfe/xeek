@@ -110,8 +110,9 @@ final class MainController: UIViewController {
         guard let container = Store.container, let target = Store.vault, let source = Bundle.main.url(forResource: "k008", withExtension: "kdbx") else {
             return report("reset failed: container=\(Store.container != nil)")
         }
-        for name in ["k008.kdbx", "epoch", "events.log", "extension-images.txt"] { try? FileManager.default.removeItem(at: container.appendingPathComponent(name)) }
         do {
+            try Store.bumpEpoch()
+            for name in ["k008.kdbx", "events.log", "extension-images.txt"] { try? FileManager.default.removeItem(at: container.appendingPathComponent(name)) }
             try FileManager.default.copyItem(at: source, to: target)
             report("reset ok bytes=\((try? Data(contentsOf: target))?.count ?? -1)")
         } catch {

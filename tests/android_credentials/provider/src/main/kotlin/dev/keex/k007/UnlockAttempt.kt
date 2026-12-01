@@ -2,15 +2,15 @@ package dev.keex.k007
 
 import java.util.concurrent.atomic.AtomicBoolean
 
-internal class UnlockAttempt {
+internal class UnlockAttempt(private val authorized: () -> Boolean = { true }) {
     private val cancelled = AtomicBoolean(false)
 
     fun cancel() { cancelled.set(true) }
 
     fun unlock(open: () -> Unit, lock: () -> Unit): Boolean {
-        if (cancelled.get()) return false
+        if (cancelled.get() || !authorized()) return false
         open()
-        if (cancelled.get()) {
+        if (cancelled.get() || !authorized()) {
             lock()
             return false
         }
@@ -18,7 +18,7 @@ internal class UnlockAttempt {
     }
 
     fun complete(respond: () -> Boolean, lock: () -> Unit): Boolean {
-        if (cancelled.get()) {
+        if (cancelled.get() || !authorized()) {
             lock()
             return false
         }

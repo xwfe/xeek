@@ -1,6 +1,6 @@
 use std::{
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU32, Ordering},
         Arc,
@@ -38,6 +38,7 @@ pub fn host_revoke() {
     host_generation().fetch_add(1, Ordering::SeqCst);
 }
 
+#[derive(Clone)]
 struct OutputPermit {
     generation: Arc<AtomicU32>,
     epoch: u32,
@@ -45,7 +46,146 @@ struct OutputPermit {
     revocation: u32,
 }
 
+struct PendingCopy {
+    path: PathBuf,
+    created: bool,
+    directories: Vec<PathBuf>,
+    receipt: Option<(PathBuf, Option<Vec<u8>>)>,
+}
+
+fn atomic_receipt(path: &Path, bytes: &[u8], check: impl Fn() -> Result<(), String>) -> Result<(), String> {
+    use std::io::Write;
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| "CLOCK")?.as_nanos();
+    let temporary = path.with_extension(format!("{}-{stamp}.tmp", std::process::id()));
+    check()?;
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&temporary)
+        .map_err(|_| "SAVE_IO".to_owned())?;
+    let result = (|| {
+        check()?;
+        file.write_all(bytes).map_err(|_| "SAVE_IO".to_owned())?;
+        check()?;
+        file.sync_all().map_err(|_| "SAVE_IO".to_owned())?;
+        drop(file);
+        check()?;
+        fs::rename(&temporary, path).map_err(|_| "SAVE_IO".to_owned())
+    })();
+    if result.is_err() && fs::remove_file(&temporary).is_err() {
+        eprintln!("save-copy receipt temporary cleanup failed: SAVE_IO");
+    }
+    result
+}
+
+impl PendingCopy {
+    fn cleanup(&mut self) -> Result<(), String> {
+        let mut failed = false;
+        if let Some((path, previous)) = self.receipt.take() {
+            let result = match previous {
+                Some(bytes) => atomic_receipt(&path, &bytes, || Ok(())),
+                None => fs::remove_file(path).or_else(|error| {
+                    if error.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(error) }
+                }).map_err(|_| "SAVE_IO".into()),
+            };
+            failed |= result.is_err();
+        }
+        if self.created {
+            if let Err(error) = fs::remove_file(&self.path) {
+                failed |= error.kind() != std::io::ErrorKind::NotFound;
+            }
+            self.created = false;
+        }
+        for directory in self.directories.drain(..).rev() {
+            if let Err(error) = fs::remove_dir(directory) {
+                failed |= error.kind() != std::io::ErrorKind::NotFound;
+            }
+        }
+        if failed { Err("SAVE_IO".into()) } else { Ok(()) }
+    }
+
+    fn discard(mut self) -> Result<(), String> {
+        self.cleanup()
+    }
+
+    fn rollback(&mut self, error: String) -> String {
+        if self.cleanup().is_err() {
+            eprintln!("save-copy rollback failed: SAVE_IO");
+        }
+        error
+    }
+
+    fn commit(&mut self, permit: &OutputPermit, receipt_path: &Path, receipt: &[u8]) -> Result<(), String> {
+        let result = (|| {
+            let previous = match fs::read(receipt_path) {
+                Ok(bytes) => Some(bytes),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(_) => return Err("SAVE_IO".into()),
+            };
+            permit.run(|| {
+                self.receipt = Some((receipt_path.to_owned(), previous));
+                Ok(())
+            })?;
+            atomic_receipt(receipt_path, receipt, || permit.run(|| Ok(())))?;
+            permit.run(|| Ok(()))
+        })();
+        if let Err(error) = result {
+            return Err(self.rollback(error));
+        }
+        Ok(())
+    }
+
+    fn finish(&mut self, permit: &OutputPermit) -> Result<(), String> {
+        permit.run(|| Ok(()))?;
+        self.receipt = None;
+        self.created = false;
+        self.directories.clear();
+        Ok(())
+    }
+}
+
+impl Drop for PendingCopy {
+    fn drop(&mut self) {
+        let _ = self.cleanup();
+    }
+}
+
 impl OutputPermit {
+    fn write_copy(
+        &self,
+        copy: &Path,
+        bytes: &[u8],
+        prepare: impl FnOnce() -> std::io::Result<()>,
+    ) -> Result<PendingCopy, String> {
+        use std::io::Write;
+        let mut pending = PendingCopy { path: copy.to_owned(), created: false, directories: Vec::new(), receipt: None };
+        let result = (|| {
+            let mut missing = Vec::new();
+            let mut directory = copy.parent().ok_or("SAVE_IO")?;
+            while !directory.is_dir() {
+                missing.push(directory.to_owned());
+                directory = directory.parent().ok_or("SAVE_IO")?;
+            }
+            for directory in missing.into_iter().rev() {
+                self.run(|| match fs::create_dir(&directory) {
+                    Ok(()) => { pending.directories.push(directory); Ok(()) }
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && directory.is_dir() => Ok(()),
+                    Err(_) => Err("SAVE_IO".into()),
+                })?;
+            }
+            self.run(|| prepare().map_err(|_| "SAVE_IO".into()))?;
+            let mut file = self.run(|| fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(copy)
+                .map_err(|_| "SAVE_IO".into()))?;
+            pending.created = true;
+            self.run(|| file.write_all(bytes).map_err(|_| "SAVE_IO".into()))?;
+            self.run(|| Ok(()))
+        })();
+        if let Err(error) = result {
+            return Err(pending.rollback(error));
+        }
+        Ok(pending)
+    }
+
     fn run<T>(&self, write: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
         if self.generation.load(Ordering::SeqCst) != self.epoch
             || self.host.load(Ordering::SeqCst) != self.revocation
@@ -336,32 +476,51 @@ impl VaultSession {
             revocation: s.host_revocation,
         });
         let output_ticket = ticket.clone();
-        let copy = blocking(move || permit.run(|| -> Result<String, String> {
-            use std::io::Write;
-            fs::create_dir_all(&dir).map_err(|_| "SAVE_IO")?;
+        let writer = permit.clone();
+        let receipt_path = dir.join(format!("receipt-{sample}.json"));
+        let prepared = blocking(move || {
             let stamp = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_err(|_| "CLOCK")?
                 .as_nanos();
             let name = format!("copy-{}-{stamp}.kdbx", output_ticket.binding);
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(dir.join(&name))
-                .map_err(|_| "SAVE_IO")?;
-            file.write_all(&bytes).map_err(|_| "SAVE_IO")?;
             let receipt = serde_json::json!({"copy": name, "entry": edited, "sample": sample});
-            fs::write(
-                dir.join(format!("receipt-{sample}.json")),
-                receipt.to_string(),
-            )
-            .map_err(|_| "SAVE_IO")?;
-            Ok(name)
-        }))
+            let pending = writer.write_copy(
+                &dir.join(&name),
+                &bytes,
+                || Ok(()),
+            )?;
+            Ok::<_, String>((name, receipt.to_string(), pending))
+        })
         .await
         .map_err(|_| "WORKER_FAILED")?;
-        this.with_mut(|s| s.accept(&ticket, vault))?;
-        copy
+        let accepted = this.with_mut(|s| s.accept(&ticket, vault));
+        let (name, receipt, pending) = match prepared {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                accepted?;
+                return Err(error);
+            }
+        };
+        if let Err(error) = accepted {
+            let error = blocking(move || { let mut pending = pending; pending.rollback(error) })
+                .await.map_err(|_| "WORKER_FAILED")?;
+            return Err(error);
+        }
+        let writer = permit.clone();
+        let mut pending = blocking(move || {
+            let mut pending = pending;
+            pending.commit(&writer, &receipt_path, receipt.as_bytes())?;
+            Ok::<_, String>(pending)
+        })
+            .await
+            .map_err(|_| "WORKER_FAILED")??;
+        let delivered = this.with(|s| s.check(&ticket)).and_then(|_| pending.finish(&permit));
+        if let Err(error) = delivered {
+            let error = blocking(move || pending.rollback(error)).await.map_err(|_| "WORKER_FAILED")?;
+            return Err(error);
+        }
+        Ok(name)
     }
 
     /// 仅实验：后台交付屏障不阻塞 UI 线程。

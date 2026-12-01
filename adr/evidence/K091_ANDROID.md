@@ -1,6 +1,6 @@
 # K091：Android 模拟器平台切片
 
-日期：2026-11-22。**K091 仍为 DOING。本文件只记录 Android 模拟器（x86_64，API 35）上的实际运行结果；不代表 Android 真机、ARM 设备、其他系统版本或其他平台通过，不是发布包、独立安全复核或性能门槛结论。** 只使用仓库内公开合成样本。
+日期：2026-11-22；2026-12-01 补充输入法、大字体和 TalkBack 实测。**K091 仍为 DOING。本文件只记录 Android 模拟器（x86_64，API 35）上的实际运行结果；不代表 Android 真机、ARM 设备、其他系统版本或其他平台通过，不是发布包、独立安全复核或性能门槛结论。** 只使用仓库内公开合成样本。
 
 基线：macOS / iOS 切片分支 `devin/1795311320-k091-apple-slice`（`f5ac7a6`），其上叠加本切片。
 
@@ -112,11 +112,11 @@ APK 38.7 MiB，包名 `dev.keex.nshcandidate`，发布版运行时，**调试密
 
 ## 7. 做了 / 没做 / BLOCKED
 
-做了：SDK/NDK/模拟器用户级安装；开发宿主上 6 项 TSX 测试；打包 APK 的三样本人工流程与截图；两条路径的副本 oracle 对照；清单与窗口标志检查；中文界面显示。
+做了：SDK/NDK/模拟器用户级安装；开发宿主上 6 项 TSX 测试；打包 APK 的三样本人工流程与截图；两条路径的副本 oracle 对照；清单与窗口标志检查；中文界面显示。2026-12-01 补充真实中文组字、大字体操作和 TalkBack 关键控件实际朗读，范围见第 10 节。
 
 没做：
-- 中文输入法组字。模拟器的 Gboard 没有配置拼音；`adb shell input text` 不支持中文。测试里的中文搜索词由测试驱动直接送进输入框，不经过输入法组字。
-- TalkBack 朗读、大字体、深色模式、横屏、平板、多窗口。
+- TalkBack 焦点检查发现重复停靠，仍未通过，见第 10 节；不能以无障碍树有名称代替实际朗读和焦点验收。
+- 平板、多窗口、完整读屏辅助操作与中文语音质量复核。深色模式、横屏的既有结果见第 9 节，不是本轮重新验证。
 - 后台 / 锁屏 / 进程被杀后的会话撤销，最近任务快照内容（K092）。
 - ARM ABI 的运行（`arm64-v8a`、`armeabi-v7a` 的开发宿主库已构建，没有在 ARM 设备上运行）。
 - 宿主 `setGrantedCapabilities("{}")` 接线。打包 APK 用的是 NSH 自带的 `AppActivity`，没有 keex 自己的宿主代码。
@@ -148,4 +148,91 @@ BLOCKED：
 
 另确认：跟随系统深浅色切换；横屏（宽 ≥ 760）切到同顺序侧栏。
 
-没做：改样式后没有重跑 `nsh test --target android`（开发宿主）；TalkBack 实际朗读、大字体、平板、iOS / macOS / Windows 上的新样式均未验证。第 6 节其余各项和第 7 节的 BLOCKED 不变。
+当时没做：改样式后没有重跑 `nsh test --target android`（开发宿主）；TalkBack 实际朗读、大字体、平板、iOS / macOS / Windows 上的新样式均未验证。TalkBack 和大字体的后续结果见第 10 节，不回写成当时已通过。第 6 节其余安全问题和第 7 节的真机、发行签名、独立复核 BLOCKED 不变。
+
+## 10. 中文组字、大字体与 TalkBack 增量（2026-12-01）
+
+### 环境恢复与范围
+
+基于 `12250b7`，无产品代码修改。仅保留一个 `keex35`，冷启动恢复后 `service check activity` 和 `service check input_method` 均返回 `found`，结束时再次确认正常。没有 wipe-data，没有安装外部输入法或读屏 APK；使用镜像预装的 Gboard `14.2.09.629370537-preload-x86_64`、TalkBack `15.0.0.639625893` 和 Google TTS `googletts.google-speech-apk_20240319.00_p0.617183227`。Gboard 增加“中文（简体）/拼音”。
+
+重新打包、安装的仍是 `dev.keex.nshcandidate` / NSH `AppActivity`，不是 K092 实验宿主。NSH 固定提交仍为 `2f51d8611677c8a6bbad937b39756e8d0cc45350`。设备上已安装 APK 的 SHA-256 为 `d34cd15fd11e3d15d644c153dde56f034ce7938d932bd9aa31eb714f895e9590`；调试密钥签名，不能计为发行包。第 6 节的默认宿主安全限制不因本轮输入/布局检查而解除。
+
+### 逐项结果
+
+| 项目 | 结果 | 实际操作与观察 |
+| --- | --- | --- |
+| 中文输入法实际组字 | 通过（模拟器） | 解锁基础合成库，在搜索框用拼音软键盘逐键输入 `hecheng`，出现带下划线的 `he cheng` 预编辑文本及“合成、合称、和、喝、合、何”候选；点“合成”完成提交，再搜索，命中“合成未来字段”“合成服务账户”。不是 `adb input text` 注入汉字。截图 `17`、`18`、`19`。 |
+| 大字体布局与操作 | 通过（已测流程） | 系统 `font_scale=2.0`，Android 当前 configuration 同为 `2.0`。实测锁库页、解锁、`Login` 搜索、翻页、滚动到编辑区、读取、修改、重新读取、输入合成口令后另存、验证/设置导航。重新读取精确得到 `largefont-synthetic`，另存显示“已保存新副本”。标题“密码”、L0 提示及“另存副本”发生换行，卡片变高；所测控件未观察到越界或阻断。软键盘打开时仍覆盖底部导航，需要先收起键盘；不宣称键盘下所有导航可见。截图 `20`–`25`、`30`–`36`。 |
+| TalkBack 实际朗读 | 通过（关键控件有声） | 恢复字体 `1.0`，启用预装 TalkBack，确认 spoken service 已绑定。录制模拟器实际音频；可辨认口令/搜索编辑框、解锁、另存副本、锁库、读取、修改等名称读音，以及 `password`、`edit box`、`button`、`Double tap to activate`、选中导航提示。不是用节点文本或音轨活动代替实际语音。系统为英语区域，名称与英语角色提示混读；不将自动转写当作中文发音质量或人工可用性复核。 |
+| TalkBack 焦点顺序 | **失败，未修复** | 用模拟器硬件触摸右划，能从顶部搜索/新增、样本选择、口令区进入搜索、翻页、用户名、读取/修改、实验检查，再到“密码→验证→证件→金融→设置”；“设置”左划回“金融”也可达。但用户名输入区出现容器、内部编辑框两个连续停靠，不能因为其余顺序可达就给整体通过。`54-talkback-reader-00.png` 与 `01.png` 分别显示外层和内层焦点框；复核树结构见下文。 |
+
+大字体另存只检查交互和成功提示，本轮未重新拉取副本做 oracle；不将第 4/9 节历史 oracle 数字当成本轮结果。TalkBack 主要覆盖锁库页关键控件、滚动与五导航焦点，未完成仅靠读屏的解锁/编辑/保存全流程，也未验证大字体与 TalkBack 同时启用、横屏/平板组合。
+
+### 焦点失败与未完成的修复
+
+实际树中 `resource-id=field` 是 `android.widget.FrameLayout`，`content-desc=用户名`、`focusable=false`；其内部 `android.widget.EditText` 可聚焦，但 `content-desc` 为空、占位为“读取后可编辑”。口令与搜索输入框也有相同的“有名称容器 + 内部 EditText”结构；本轮明确留下双停靠截图的是用户名框。不能把外层名称存在写成原生编辑框命名和读屏均已验收。
+
+这与固定 NSH Android 的包装结构一致：上游 `crates/nsh-platform-android/java/com/longbridge/nsh/Mounter.java` 为 input 创建 `InputBox`；`InputBox.java` 是含 `EditText` 的 `FrameLayout`，`A11y.apply()` 在 label 非空时给传入的 view 设置 `IMPORTANT_FOR_ACCESSIBILITY_YES` 和 content description。keex 的 `VaultPanel.tsx` 已向 `nsh/base` 的 `Input` 传入 `accessibilityLabel`。本轮没有找到已验证的 TSX 入口可只改内部原生编辑框名称并去掉容器停靠；**尚未完成最小修复**。没有用删除名称、隐藏整个输入框或放宽判定来掩盖问题，也未擅自改动仓库外的固定 NSH 源码/版本。下一步需明确 NSH 输入框语义映射的修复边界，单独提交修复后重测实际组字、TalkBack 命名/双向焦点、编辑值和 masked 口令；不把这里记录为 resolved。
+
+采集方法也留有反例：`adb shell input swipe` 的 16 次尝试没有推进 TalkBack 焦点，未计通过；改用 `adb emu event mouse` 的**像素坐标**硬件触摸后，才获得焦点移动、自动滚动和实际语音。早期 Tab 及手势日志中的 `audio_seen` 包含 TalkBack 提示音，不能作为逐项朗读通过计数；最终辅助等待只观察 Google TTS 的 AudioTrack，结论仍以录音为准。模拟器启动仍有 ``Could not init `pa' audio driver`` 警告，已尝试音频后端配置，未消除；实际录制到非静音的语音，不将警告静默抹去。
+
+### 复现与证据索引
+
+从仓库根按第 4 节重新打包，使用公开合成口令 `keex-synthetic-V41-VAULT`，不要打开真实库。下面的设置修改只用于合成测试模拟器；先确认仅一个模拟器在线。Gboard 的中文语言选择、软键盘逐键组字和候选提交需实际触摸，直接送字符串不能替代。
+
+```sh
+adb devices
+adb -s emulator-5554 shell service check activity
+adb -s emulator-5554 shell service check input_method
+adb -s emulator-5554 shell ime list -s
+adb -s emulator-5554 shell settings put system font_scale 2.0
+adb -s emulator-5554 shell am force-stop dev.keex.nshcandidate
+adb -s emulator-5554 shell monkey -p dev.keex.nshcandidate -c android.intent.category.LAUNCHER 1
+# 按表走大字体流程后，恢复字号，再单独检查读屏。
+adb -s emulator-5554 shell settings put system font_scale 1.0
+adb -s emulator-5554 shell settings put secure enabled_accessibility_services com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService
+adb -s emulator-5554 shell settings put secure accessibility_enabled 1
+adb -s emulator-5554 shell dumpsys accessibility
+```
+
+TalkBack“下一项”的硬件手势复现（1080×2400 基线；反向交换横坐标）。每次等待真实语音结束再继续；焦点检查前后不要插入会暂时抑制无障碍服务的 UIAutomator dump：
+
+```sh
+# EVIDENCE_DIR 指向执行者事先建立的仓库外合成证据目录。
+EVIDENCE_DIR="${EVIDENCE_DIR:?请先设置证据输出目录}"
+adb -s emulator-5554 emu screenrecord start --time-limit 180 --size 540x1200 "$EVIDENCE_DIR/talkback-synthetic.webm"
+python3.12 -B - <<'PY'
+import subprocess, time
+for i in range(9):
+    x = int(250 + 600 * min(i, 7) / 7)
+    subprocess.run(["adb", "-s", "emulator-5554", "emu", "event", "mouse",
+                    str(x), "1200", "0", "0" if i == 8 else "1"], check=True)
+    time.sleep(0.04)
+PY
+```
+
+实际听完本项语音后，再截图并停止录制；录音/截图只允许公开合成内容：
+
+```sh
+adb -s emulator-5554 emu screenrecord screenshot "$EVIDENCE_DIR/talkback-synthetic.png"
+adb -s emulator-5554 emu screenrecord stop
+```
+
+沿用第 8 节的仓库外证据根；本轮截图子目录为 `android-shots/k091-accessibility-20261201/`，音视频及树为 `k091-accessibility/`，不入库。除表中编号外，`57-talkback-reader-upper-00`–`17`、`58-talkback-reader-final-00`–`15` 为实际硬件右划序列；`61-talkback-settings.png` 和 `62-talkback-finance-reverse.png` 验证导航正/反向。以下 SHA-256 固定关键证据，避免把历史截图或纯节点输出冒充本轮实测：
+
+| 文件 | SHA-256 |
+| --- | --- |
+| `17-pinyin-hecheng-preedit.png` | `f08d89c9ab4c090ee0f63edac0c7151eb4bac4b68a7e436d75bc4ba16df85703` |
+| `18-pinyin-committed.png` | `0c7ff7164ed745b94562539ffe2797e809cf32a91ed3afb68c542d444996be08` |
+| `31-font200-edit-reread.png` | `73236404d5fcfa1c4bcc0696520b8d69a627169004a4e5a35ae64a962ed5da0c` |
+| `34-font200-save-with-password.png` | `dc0a66408128c2516b2857ac8b9e9955fe0f7d9c945181f739469c78fa8d6a38` |
+| `54-talkback-reader-00.png` | `448a0cce0db3d9ad62cce9e8bf34ea1ff2106feb6091bac9aa168dc7318e97b2` |
+| `54-talkback-reader-01.png` | `7bac8a553acfbdd924318098b4df933e0fd02a3f58f5598d0a0600b7cb16fc27` |
+| `61-talkback-settings.png` | `c228489443631454f45591707de8923d212639eca3ccede333fea5cc78fbba8d` |
+| `talkback-reader-upper.webm` | `cc50a306a3f4b40109d9d5ecf38bb1795a588cc9080c8455c84fc00391075e06` |
+| `talkback-reader-final.webm` | `7ce78c65e119f3d0db6f1bd1aeb2f381b608aca596008e705acf55a5754549b0` |
+| `talkback-navigation.webm` | `e795fa650ec4f63bd376cb35f3fd2937a17303bb81587d8e29d7bccae37edabb` |
+| `talkback-ui.xml` | `649c8e79ab44d90a546bfc6bc8013134b4e5851bdd327f7cfbea5751cba55b78` |
+
+本轮未改产品代码、未新增依赖，未重跑 Rust/NSH 功能套件、三样本或性能矩阵。文档门禁使用 `python3.12 -B scripts/check.py`、`python3.12 -B tests/secret_scan/scan.py`（完整 index）及变更文档链接/路径检查。K091 继续 DOING；writer、真实数据、真机、发行签名及独立安全复核门禁均不变。
