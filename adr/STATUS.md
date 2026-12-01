@@ -1,5 +1,9 @@
 # 项目状态
 
+## PR #14 本地后续：撤权交付与宿主打包审查
+
+另存副本的 receipt 写后及最终返回前复查会话/宿主撤权，回滚保留原撤权码；receipt 同目录临时文件 sync_all 后 rename。Apple 重置先递增并保留 epoch；Android 请求提交时捕获撤权代数，熄屏锁库递增，开库完成与答复前复查。两份 Apple 宿主脚本拒绝删除无关非空目录，并从本次 Cargo JSON 获取真实可执行文件。native 17/17、宿主撤权 1/1、NSH headless 66/66、打包单元 6/6；Android JVM 取消 4、撤权 4、来源转交 13、填充目标 3。Apple Swift 编译、打包签名/运行、设备熄屏和视觉验证均未完成。Apple 两进程整库覆盖风险升级为设计任务，未修复。详见 [PR14_REVIEW](evidence/PR14_REVIEW.md) 的红例、命令及环境限制；不改变 K007/K008、writer、真实数据门槛。
+
 ## PR #13 本地后续：Apple 页面 URL 匹配
 
 新增共享 Rust 页面 URL 专用入口及长度感知 C ABI；Apple `.URL` 的候选列表和取值复核均走新入口，`.domain` 与现有纯 origin 语义保持不变。页面原文先拒绝任意位置的原始空白、控制字符和反斜杠；百分号仅在 authority 中拒绝，path/query/fragment 允许百分号。authority 边界由既有 `https_host` 从原文 `https://` 后取到首个 `/`、`?` 或 `#`，不依赖解析后结果；复用既有 https/主机/端口/userinfo/IDN 策略，再提取来源匹配。路径、查询和片段不参与主机匹配。C ABI 保留 NUL 原文供 Rust 拒绝，旧 origin 入口尾部 NUL 行为未在本次扩大修改。
