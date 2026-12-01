@@ -422,7 +422,7 @@ impl VaultSession {
         let output_ticket = ticket.clone();
         let writer = permit.clone();
         let receipt_path = dir.join(format!("receipt-{sample}.json"));
-        let (name, receipt, pending) = blocking(move || {
+        let prepared = blocking(move || {
             let stamp = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_err(|_| "CLOCK")?
@@ -437,9 +437,17 @@ impl VaultSession {
             Ok::<_, String>((name, receipt.to_string(), pending))
         })
         .await
-        .map_err(|_| "WORKER_FAILED")??;
-        if let Err(error) = this.with_mut(|s| s.accept(&ticket, vault)) {
-            pending.discard()?;
+        .map_err(|_| "WORKER_FAILED")?;
+        let accepted = this.with_mut(|s| s.accept(&ticket, vault));
+        let (name, receipt, pending) = match prepared {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                accepted?;
+                return Err(error);
+            }
+        };
+        if let Err(error) = accepted {
+            blocking(move || pending.discard()).await.map_err(|_| "WORKER_FAILED")??;
             return Err(error);
         }
         blocking(move || pending.commit(&permit, &receipt_path, receipt.as_bytes()))
