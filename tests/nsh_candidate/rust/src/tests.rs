@@ -5,6 +5,42 @@ use std::time::Instant;
 const PASSWORD: &str = "keex-synthetic-V41-VAULT";
 
 #[test]
+fn receipt_written_before_host_revocation_is_not_delivered() {
+    for old_receipt in [None, Some(b"original receipt".as_slice())] {
+        let session = VaultSession::new();
+        let permit = OutputPermit {
+            generation: session.generation.clone(), epoch: session.epoch,
+            host: host_generation(), revocation: host_revocation(),
+        };
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "target/test-receipt-{}-{}", std::process::id(), session.binding
+        ));
+        fs::create_dir_all(&root).unwrap();
+        let receipt = root.join("receipt.json");
+        if let Some(bytes) = old_receipt { fs::write(&receipt, bytes).unwrap(); }
+        let copy = root.join("new/nested/copy.kdbx");
+        let mut pending = permit.write_copy(&copy, b"synthetic copy", || Ok(())).unwrap();
+        let gate = Arc::new(DeliveryGate::default());
+        let worker_gate = gate.clone();
+        let worker_receipt = receipt.clone();
+        let worker = std::thread::spawn(move || {
+            let result = pending.commit(&permit, &worker_receipt, b"new receipt");
+            worker_gate.pause();
+            result.and_then(|_| pending.finish(&permit))
+        });
+        gate.wait_entered().unwrap();
+        assert_eq!(fs::read(&receipt).unwrap(), b"new receipt");
+        host_revoke();
+        gate.release();
+        let result = worker.join().unwrap();
+        let state = (copy.exists(), root.join("new").exists(), fs::read(&receipt).ok());
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(result, Err("STALE_SESSION".into()));
+        assert_eq!(state, (false, false, old_receipt.map(<[u8]>::to_vec)));
+    }
+}
+
+#[test]
 fn preparing_copy_directory_rechecks_lock_and_host_revocation() {
     for revoke_host in [false, true] {
         let mut session = VaultSession::new();
@@ -25,7 +61,7 @@ fn preparing_copy_directory_rechecks_lock_and_host_revocation() {
             fs::create_dir_all(&dir)?;
             if revoke_host { host_revoke(); } else { session.lock(); }
             Ok(())
-        }).map(|pending| pending.commit(&permit, &receipt, b"new receipt")).and_then(|result| result);
+        }).map(|mut pending| pending.commit(&permit, &receipt, b"new receipt")).and_then(|result| result);
         let exists = copy.exists();
         let unchanged = fs::read(&receipt).unwrap() == b"original receipt";
         fs::remove_dir_all(&dir).unwrap();
@@ -49,7 +85,9 @@ fn copy_writer_handles_empty_bytes_collision_and_io_failure() {
     let copy = dir.join("copy.kdbx");
     let receipt = dir.join("receipt.json");
     for bytes in [b"synthetic copy".as_slice(), b"".as_slice()] {
-        permit.write_copy(&copy, bytes, || Ok(())).unwrap().commit(&permit, &receipt, b"receipt").unwrap();
+        let mut pending = permit.write_copy(&copy, bytes, || Ok(())).unwrap();
+        pending.commit(&permit, &receipt, b"receipt").unwrap();
+        pending.finish(&permit).unwrap();
         assert_eq!(fs::read(&copy).unwrap(), bytes);
         assert_eq!(fs::read(&receipt).unwrap(), b"receipt");
         assert_eq!(permit.write_copy(&copy, b"replacement", || Ok(())).err().as_deref(), Some("SAVE_IO"));
@@ -89,7 +127,7 @@ fn completed_copy_is_discarded_if_lock_precedes_accept() {
     let dir = root.join("new/nested");
     if existing_directory { fs::create_dir_all(&dir).unwrap(); }
     let copy = dir.join("copy.kdbx");
-    let pending = permit.write_copy(&copy, b"synthetic copy", || Ok(())).unwrap();
+    let mut pending = permit.write_copy(&copy, b"synthetic copy", || Ok(())).unwrap();
     assert!(copy.exists());
     assert_eq!(fs::read(&receipt).unwrap(), b"original receipt");
     if !before_accept { session.accept(&ticket, opened()).unwrap(); }

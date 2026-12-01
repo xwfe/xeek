@@ -50,11 +50,21 @@ struct PendingCopy {
     path: PathBuf,
     created: bool,
     directories: Vec<PathBuf>,
+    receipt: Option<(PathBuf, Option<Vec<u8>>)>,
 }
 
 impl PendingCopy {
     fn cleanup(&mut self) -> Result<(), String> {
         let mut failed = false;
+        if let Some((path, previous)) = self.receipt.take() {
+            let result = match previous {
+                Some(bytes) => fs::write(path, bytes),
+                None => fs::remove_file(path),
+            };
+            if let Err(error) = result {
+                failed |= error.kind() != std::io::ErrorKind::NotFound;
+            }
+        }
         if self.created {
             if let Err(error) = fs::remove_file(&self.path) {
                 failed |= error.kind() != std::io::ErrorKind::NotFound;
@@ -73,11 +83,30 @@ impl PendingCopy {
         self.cleanup()
     }
 
-    fn commit(mut self, permit: &OutputPermit, receipt_path: &Path, receipt: &[u8]) -> Result<(), String> {
-        if let Err(error) = permit.run(|| fs::write(receipt_path, receipt).map_err(|_| "SAVE_IO".into())) {
+    fn commit(&mut self, permit: &OutputPermit, receipt_path: &Path, receipt: &[u8]) -> Result<(), String> {
+        let result = (|| {
+            let previous = match fs::read(receipt_path) {
+                Ok(bytes) => Some(bytes),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(_) => return Err("SAVE_IO".into()),
+            };
+            permit.run(|| {
+                self.receipt = Some((receipt_path.to_owned(), previous));
+                Ok(())
+            })?;
+            permit.run(|| fs::write(receipt_path, receipt).map_err(|_| "SAVE_IO".into()))?;
+            permit.run(|| Ok(()))
+        })();
+        if let Err(error) = result {
             self.cleanup()?;
             return Err(error);
         }
+        Ok(())
+    }
+
+    fn finish(&mut self, permit: &OutputPermit) -> Result<(), String> {
+        permit.run(|| Ok(()))?;
+        self.receipt = None;
         self.created = false;
         self.directories.clear();
         Ok(())
@@ -98,7 +127,7 @@ impl OutputPermit {
         prepare: impl FnOnce() -> std::io::Result<()>,
     ) -> Result<PendingCopy, String> {
         use std::io::Write;
-        let mut pending = PendingCopy { path: copy.to_owned(), created: false, directories: Vec::new() };
+        let mut pending = PendingCopy { path: copy.to_owned(), created: false, directories: Vec::new(), receipt: None };
         let result = (|| {
             let mut missing = Vec::new();
             let mut directory = copy.parent().ok_or("SAVE_IO")?;
@@ -450,9 +479,19 @@ impl VaultSession {
             blocking(move || pending.discard()).await.map_err(|_| "WORKER_FAILED")??;
             return Err(error);
         }
-        blocking(move || pending.commit(&permit, &receipt_path, receipt.as_bytes()))
+        let writer = permit.clone();
+        let mut pending = blocking(move || {
+            let mut pending = pending;
+            pending.commit(&writer, &receipt_path, receipt.as_bytes())?;
+            Ok::<_, String>(pending)
+        })
             .await
             .map_err(|_| "WORKER_FAILED")??;
+        let delivered = this.with(|s| s.check(&ticket)).and_then(|_| pending.finish(&permit));
+        if let Err(error) = delivered {
+            blocking(move || pending.discard()).await.map_err(|_| "WORKER_FAILED")??;
+            return Err(error);
+        }
         Ok(name)
     }
 
