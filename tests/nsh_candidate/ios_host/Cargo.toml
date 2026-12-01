@@ -1,0 +1,17 @@
+[package]
+name = "keex-ios-host"
+version = "0.0.1"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+nsh-platform-ios = { git = "https://github.com/longbridge/nsh", rev = "2f51d8611677c8a6bbad937b39756e8d0cc45350", default-features = false, features = ["js"] }
+nsh-base = { git = "https://github.com/longbridge/nsh", rev = "2f51d8611677c8a6bbad937b39756e8d0cc45350", default-features = false }
+nsh-core = { git = "https://github.com/longbridge/nsh", rev = "2f51d8611677c8a6bbad937b39756e8d0cc45350" }
+keex-nsh-slice = { path = "../rust" }
+# NSH 的 iOS 平台 crate 不再导出 objc2，这里用与它相同的版本。
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSError", "NSNotification", "NSString", "NSURL", "NSValue"] }
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "objc2-core-foundation", "UIApplication", "UIColor", "UIResponder", "UIView", "UIWindow"] }

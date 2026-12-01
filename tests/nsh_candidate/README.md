@@ -2,6 +2,8 @@
 
 证据和限制见 [K090](../../adr/evidence/K090.md)、[K091](../../adr/evidence/K091.md)。本目录不是生产客户端。五导航的密码页现通过 `keex/vault` Rust class 调用原有 `tests/wasm_core`，只打开编译时固定的公开 L0 样本，不提供任意文件入口，不另写 writer/加密。手机底部五导航，宽屏同序侧栏；尚未视觉验证。
 
+本地列表每次发起分页或标题搜索时，同时清空旧摘要和首条用户名编辑目标/草稿；请求被拒绝时不保留失去编辑目标的旧列表。只有成功返回有效的新页后才重新绑定首条。
+
 ## K091 当前切片复现
 
 仅验证 Linux-headless，不计 Android/iOS/macOS/Windows 任一端通过。使用 K090 固定版本 CLI、Rust/Cargo 1.100.0 和 Python 3.12；`rust/Cargo.toml` 的 nsh-core 使用公开 Git URL 和完整 rev 固定到下方 commit，Cargo 自行管理 checkout，不依赖本机绝对路径。CLI 必须同为该固定提交的 0.6.1；其 Rust app 生成器识别 Git 锁定 checkout，统一生成宿主与 app 的 NSH 来源，避免重复 nsh-core 类型。没有 GTK、NSH 源码或二进制入库。
@@ -113,6 +115,20 @@ rm -rf .nsh
 
 `android_host/` 是实验，不是生产宿主：`KeexActivity.java` 加 `FLAG_SECURE`、加载前传空 grants、进入最近任务时发 `keex.revoke`；清单不声明权限并关闭备份；`build.py` 把 `nsh package` 的产物重新装包（debug 签名）；`probe.py` 在模拟器上逐个系统事件核对是否撤权。命令、对照结果和限制见 [K092_ANDROID](../../adr/evidence/K092_ANDROID.md)。
 
+## K092 Windows 实验宿主
+
+`windows_host/` 是实验，不是生产宿主，产物未签名：`src/main.rs` 把界面字节码编入 exe（不读 `NSH_APP_DIR` 和 exe 旁的 `nsh\`，不调用 `updates::launch`），declared 与 granted 都设为空 grants，NSH 只开 `js`；`src/watch.rs` 让窗口排除出截屏录屏，并在锁屏、会话断开、挂起、最小化、前台切走时先直调 Rust `host_revoke()` 再发 `keex.revoke`；`build.py <nsh.exe> <仓库外输出目录> [--features trace]` 构建；`probe.ps1` 经 UI Automation 逐个系统事件核对是否撤权。`trace` 与 `native-only` 两个 feature 只供实测。命令、与默认宿主的对照结果、限制和 BLOCKED 项见 [K092_WINDOWS](../../adr/evidence/K092_WINDOWS.md)。
+
+## K092 macOS / iOS 模拟器实验宿主
+
+`macos_host/` 与 `ios_host/` 是实验，不是生产宿主，只用固定提交的 NSH 公开接口：只加载包内资源（macOS 不读 `NSH_APP_DIR`、`NSH_CHUNK_DIR`），不调用 `nsh_engine::updates::launch`，显式空 grants，在原生系统通知里直调 `rust/src/lib.rs` 的 `host_revoke()`。macOS 另把窗口设为不参与截屏录屏共享并发 `keex.revoke`；iOS 在失去活动状态时盖住窗口、把自有数据目录标记为不备份，但发不出 `keex.revoke`（`AppOptions` 没有宿主通道）。`build.py` 把 `nsh package` 产物里的界面资源装进宿主并 ad hoc 签名（不是发行签名）；`macos_host/probe.py` 逐个系统事件核对是否撤权。
+
+```sh
+cargo test --locked --manifest-path tests/nsh_candidate/rust/Cargo.toml --test host_revoke
+```
+
+`host_revoke` 改的是进程级状态，所以放在独立测试进程里。默认宿主与实验宿主的对照结果、失败项（调度中心不撤权、原生编辑菜单复制、iOS 系统截屏）、未验证项和完整命令见 [K092_APPLE](../../adr/evidence/K092_APPLE.md)。iOS 结果只来自模拟器。
+
 ## 固定输入与许可证复现
 
 上游 `https://github.com/longbridge/nsh`，tag `v0.6.1`，完整提交 `2f51d8611677c8a6bbad937b39756e8d0cc45350`，Apache-2.0。源码与构建产物放仓库外，不复制进本目录。
@@ -129,9 +145,71 @@ python3.12 -B tests/nsh_candidate/inventory.py "$HOME/nsh-k090"
 
 上游 toolchain 是滚动 `stable` 而非具体版本。本次 metadata 触发 rustup 将 stable 升为 rustc/cargo 1.100.0；具体输出与锁 SHA-256 已登记。复现优先 `RUSTUP_TOOLCHAIN=1.100.0`（需用户级预装），不冒称 1.99.1 已验证。
 
+## K093 Web Chrome 切片复现
+
+### 新增资料模板表单（仅 UI 预览）
+
+四个资料导航的全局页头提供「新增」：密码对应登录信息，验证对应动态口令，证件对应证件，金融对应银行卡；设置不提供入口。当前导航即模板选择，每类只预览一种，不虚构其他资料类型。采用设计稿新增流程、U02，以及 PERSONAL_VAULT_SPEC / K068 字段字典的最小字段子集；登录沿用标准字段，动态口令保留既有凭据模型，不为其创建新领域类型。日期分别提示 YYYY-MM-DD 与卡片 YYYY-MM，不执行生产校验或转换。
+
+所有输入初始为空，只接受合成试填，不读取已有条目。密码、种子、证件号码/日期、持卡人、完整卡号与到期月份默认遮罩；无自动揭示。生成器、二维码导入、附件未接入。保存真实禁用并就近标「未接入」，组件没有保存、写入、通知或存储 API；K003/K009 闸门保持关闭，不生成 KDBX 字段或提交。
+
+清空按钮重置本页输入；关闭、Escape、切换导航、打开搜索、锁库、宿主撤权或会话超时均丢弃草稿。表单锁库走现有 VaultSession 撤权，不能只关闭页面。草稿仅存在短期 UI 内存，清理不声称擦除浏览器/JS 的所有副本。关闭后焦点返回新增，打开聚焦首字段，按钮和输入沿用 focusVisibleStyle。新增与搜索在全局页头同行，不再单独占用内容行；窄屏保留品牌，将「L0 合成数据」移到页标题下方，给两个操作留出空间，宽屏仍保留同行示例标签。沿用三档断点，宽屏双列表单、其余单列。
+
+### 提醒预览（实验）
+
+金融页资料占位区下方展示「提醒预览」，设置内「提醒中心」打开同一合成示例。所有内容明确标「示例 · 未接入」；日期、时区、周期只是静态示例，不代表已存在或已启用的提醒。查看通知文案只展开本页通用文字，不请求通知权限、不调度或投递、不调用密码库、不读写规则或持久化。离开页面即丢弃展开状态；K097–K105 仍未接入。
+
+提醒模块局部使用浅色 `#2369c9`、暗色 `#8bbaff`，全局主题仍为翡翠绿。预览按钮可 Tab/Enter 操作并沿用 `focusVisibleStyle`；提醒中心标题接收焦点，返回或 Escape 后回到设置中的入口。沿用 720/1100 三档布局，不新增一级导航或假装已接入的完成、暂停、发送操作。
+
+### 全局搜索（实验）
+
+页头「搜索」通过 Tab/Enter 打开，搜索框自动聚焦，回车提交；Escape 先从详情返回结果，再关闭搜索并回到页头入口。三档布局沿用现有断点，≥1100 结果和详情双栏，窄屏详情替换结果。搜索仅请求当前已解锁库的标题摘要，复用 Worker `page`，每页最多 20 项，手动翻页；不读取字段或密码、不取整库、不改变协议。验证、证件、金融明确标为未接入，不伪造分类结果或收藏/分组/标签筛选。
+
+密码库会话在分类切换时保留，以便在其他导航页搜索已解锁库；切换导航关闭搜索并清空详情。从证件等非密码页点结果会选中「密码」并打开详情；返回仍回到该次搜索结果，关闭搜索后显示密码列表。页头按钮展开时显示「收起搜索」及选中/expanded 状态，再次激活会关闭面板。锁库、宿主撤权或超时撤销权限并清空搜索词、结果和详情；修改搜索词或关闭搜索会使在途请求代次失效。未解锁时搜索按钮禁用并向读屏报告禁用状态；未解锁或空搜索不发请求。无结果时不显示空的密码库条目分组。仅用合成库，无远程图标、字体或新存储。
+
+### 密码条目详情（实验）
+
+点击或 Tab/Enter 激活任意摘要进入该条目详情；≥1100 为列表/详情双栏，关闭按钮位于详情卡内；<1100 详情替换列表，返回或 Escape 后保留搜索/分页并回到原条目焦点。详情标题接收键盘与可访问焦点，空标题显示“（无标题）”及“无”头像；标题用 NSH `focusVisibleStyle` 的 1px 描边，仅在键盘焦点时显示，指针打开不显示。
+
+按设计稿登录信息、关联验证、提醒/历史区域组织。所有字段（含用户名）打开时均为“尚未读取”，没有自动读取；用户点“读取”才分别调用现有 `readField`，不取整条目、不改 Worker 协议。读出后移除读取按钮，展示已接入操作或就近的“未接入”标签；错误在对应字段旁显示，不再堆叠成功提示。密码提供隐藏/复制，隐藏时删除展示值，且不自动向读屏播报。锁库、撤权、超时、关闭/切换条目均清空详情；每次详情打开另设代次，旧会话/旧详情/已隐藏密码的迟到回复不再展示。清理引用不等于保证擦除 JS 字符串内存。
+
+复制密码复用 `copySecret` 和现有 Rust 私有 MemoryClipboard 的版本/撤权策略，明确反馈“实验私有剪贴板”，**未接系统剪贴板**；其他字段复制、网站打开、详情编辑/生成、自动填充、动态口令、通行密钥、恢复码、附件、提醒和历史均如实标未接入，不伪造条目拥有这些能力。只用包内合成库，不请求远程图标或字体。
+
+`Detail.test.tsx` 覆盖逐字段显隐/复制、返回、锁库不恢复、确定性屏障下旧回复丢弃和空标题。这里只对齐实验详情展示与最小读取，不构成 U01–U08、原生读屏或生产能力验收。
+
+实验 UI 已对齐金融/提醒设计：五导航采用本地 Canvas 图标加文字（保留 tab-3），小于 720 底栏、720–1099 侧栏单列、1100 起侧栏双栏；验证/证件/金融分类及设置均诚实标示“未接入”，不代表相关功能已实现。
+
+当前 Web 实现与结果见 [K093](../../adr/evidence/K093.md)：NSH Web VaultSession 经同源 Worker bridge 请求 K070 核心；原生实现单列 native.rs。只验证 Linux Chrome 156 headless，K093 为 DOING，不是生产 writer 或 Web 完整验收。需要固定 NSH CLI、wasm-bindgen **0.2.129**、wasm32 target、用户级 LLVM 与 tests/web_storage 的锁定 Node 依赖。
+
+锁定失败统一经 `showFailure → lock → clearUi` 撤销 UI 票据、列表、搜索词/结果、编辑值、详情已读字段和密码，并显示“授权：已锁库”。终止类固定码 `WORKER_FAILED`、`WORKER_TIMEOUT`、`UNLOCK_FAILED`、当前代次的 `STALE_SESSION`/`SESSION_INACTIVE` 不降级为 `OPERATION_FAILED`；其它未知错误仍脱敏，`FIELD_NOT_FOUND`/`LOCKED_OR_BUSY` 不冒充撤权。详情和全局搜索的局部 catch 会向统一处理重抛终止错误，旧 UI 代次不能清除新会话。
+
+普通与屏障解锁均在 `beginUnlock` 前清除旧显示。Web 的 `error`/`messageerror` 终止 Worker，并通过 Rust `onFailure` 固定码回调通知 UI，即使没有在途请求也清屏锁库；回调绑定本次 UI 代次，不能撤销更新的授权。原生没有独立 Worker 事件，后台任务失败经 Result 交付同一处理。无错误事件的 Worker 自行 `close()`/外部终止只能在下一次请求的既有 10 秒截止（open 为 60 秒）被发现，不能声称浏览器提供了即时退出通知。Worker 协议和超时时长未改。
+
+`drive-nsh-timeout.mjs` 默认保留六个超时反例，并覆盖崩溃、WASM trap、发送失败、messageerror、静默退出、空闲崩溃/反序列化事件、错误口令、构造/ready/open 失败和畸形字段回复；可用第三参数单跑一个模式。崩溃在网络响应里的测试 Worker 中真实抛错；messageerror 与构造/发送失败通过浏览器测试替身确定性触发，不宣称模拟了浏览器进程级崩溃。每个 UI 反例断言字段/密码/列表/搜索清空、授权锁定、搜索禁用及 Worker/CDP Worker 为零，原六例的时长、旧票据、无 pageerror 断言保留。
+
+在仓库根运行（OUT 必须尚不存在）：
+
+```sh
+PY=/home/ubuntu/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/bin/python3.12
+export PATH="$HOME/.local/node/bin:$PATH"
+L="$HOME/.local/llvm14"
+export LD_LIBRARY_PATH="$L/usr/lib/x86_64-linux-gnu:$L/usr/lib/llvm-14/lib"
+export CC_wasm32_unknown_unknown="$L/usr/lib/llvm-14/bin/clang"
+export AR_wasm32_unknown_unknown="$L/usr/lib/llvm-14/bin/llvm-ar"
+"$PY" -B tests/nsh_candidate/web_build.py
+OUT="$HOME/k090-logs/k093/chrome-new-run"
+CHROME=/opt/.devin/chrome/chrome/linux-156.0.8078.47/chrome-linux64/chrome \
+  node tests/web_storage/drive-nsh.mjs "$OUT"
+KEEX_NSH_OUTPUTS="$OUT" "$PY" -B tests/nsh_candidate/oracle_check.py
+```
+
+构建脚本支持 `--nsh` / `--wasm-bindgen`（也读 NSH_CLI / NSH_WASM_BINDGEN），生成 `.nsh/out/keex 合成实验`，自动复制 Worker 和 WASM 资源，写出哈希清单。驱动自启严格 CSP 回环服务，三样本下载和真实 RPC entry receipt 写 OUT，并测错误口令、取消、锁库旧句柄和 Worker 终止、CSP 事件；finally 关闭服务/Chrome。favicon 404 保留，CDP 可捕获，不放宽服务器策略。
+
+Web 屏障 arm/wait 返回 `UNSUPPORTED_WEB`。Firefox/Safari/移动 Web、读屏/IME/视觉、多标签、trap 重启、在途请求中途锁库未验证；Worker 不是秘密隔离边界，下载不代表生产写入批准。
+
 ## K090 历史构建/测试复现
 
-以下是 K090 提交 `ca8050bc4c85cd792f8f6ea4f8c26b2356589c42` 上已通过的历史命令。复验 Web 时需在该提交的独立 xeek worktree 操作；**当前 K091 Rust 适配仅支持 native blocking，不是 Web 实现，不再宣称下面 Web 打包对当前 HEAD 成立**。目录入口由 `crates/nsh-cli/src/entry.rs:14–43` 约定为 `App.tsx`，`nsh.json` 没有 `entry` 键。
+以下是 K090 提交 `ca8050bc4c85cd792f8f6ea4f8c26b2356589c42` 上已通过的历史命令。复验该历史结果需在该提交的独立 xeek worktree 操作；当前 Web bridge 复现使用上面的 K093 步骤，不能把下面旧包的数字算到当前 HEAD。目录入口由 `crates/nsh-cli/src/entry.rs:14–43` 约定为 `App.tsx`，`nsh.json` 没有 `entry` 键。
 
 Web 编译还需要 clang 和 llvm-ar（上游 `website/docs/web.md:77–79`）；没有系统安装时，可仅在用户目录解包 Ubuntu 包，不用 sudo、不改全局环境。本次使用 clang 14.0.0-1ubuntu1.1：
 

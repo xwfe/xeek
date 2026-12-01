@@ -1,5 +1,13 @@
 # 项目状态
 
+## PR #13 本地后续：Apple 页面 URL 匹配
+
+新增共享 Rust 页面 URL 专用入口及长度感知 C ABI；Apple `.URL` 的候选列表和取值复核均走新入口，`.domain` 与现有纯 origin 语义保持不变。页面原文先拒绝任意位置的原始空白、控制字符和反斜杠；百分号仅在 authority 中拒绝，path/query/fragment 允许百分号。authority 边界由既有 `https_host` 从原文 `https://` 后取到首个 `/`、`?` 或 `#`，不依赖解析后结果；复用既有 https/主机/端口/userinfo/IDN 策略，再提取来源匹配。路径、查询和片段不参与主机匹配。C ABI 保留 NUL 原文供 Rust 拒绝，旧 origin 入口尾部 NUL 行为未在本次扩大修改。
+
+d26217b 后续单独调整百分号范围，先记录新接受用例修复前失败，保留其它拒绝用例并补编码主机/分隔符反例。后续最终头全量门禁及重建 APK 后 keex35 完整 30 项 probe 实际结果见 `/home/ubuntu/k090-logs/pr13-page-percent/`，不以旧头结果替代。
+
+新增 Rust/ABI 红绿回归，因触及 Android 共用核心，本轮门禁包含重建 APK 和 keex35 完整 30 项 probe；实际执行结果随本轮提交交付，日志在 `/home/ubuntu/k090-logs/pr13-page-url/`，不沿用旧 APK 结论。Swift 编译和 e0f029f 的 iOS 模拟器回环访问均未验证，Rust 目标检查不能代替它们；K007/K008 仍 DOING，生产 writer 与真机/发行签名闸门不变。详见 [K007](evidence/K007.md) 与 [K008](evidence/K008.md)。
+
 ## 2026-11-29：金融与全资料提醒专项
 
 现行一级导航将“银行”改为“金融”，内部 bank 标识不变。新增 [REMINDER_PLAN](REMINDER_PLAN.md)、K097–K105 和 [专项交互原型](design/zh-CN/reminders.html)，既有详情与设置增加专项入口。原型采用 Apple 风格、三种原创地域插图、明暗主题与减弱动效，使用内存合成规则；它不是此前 Atlas 全部页面的移植，也没有真正安排系统通知、邮件或 Webhook。K097–K105 均 TODO；不改变 writer、NSH、真实数据及现有实验状态。
@@ -9,6 +17,23 @@
 更新：2026-11-21。每项任务的状态以 [TASKS.md](TASKS.md) 顶部状态表为准；本页说明做到哪、卡在哪，并保留各批工作的原始记录。
 
 ## 现在在哪
+
+### K007：Android 模拟器解锁回归复测
+
+排除自身 Autofill 目标、提前聚焦主密码框后，增加 probe 的 IME 就绪同步。候选首次复测第 9 轮遇到系统「应用无响应」，随后模拟器离线；没有足够证据归因。保持候选不变，在带宿主与来宾监测的单 `keex35` 上从头串行复测，通行密钥组 20 轮 `7/7`、完整组 10 轮 `30/30`，均未失败或中断。两类解锁失败与限制见 [K007 证据](evidence/K007.md)。K007 仍为 DOING，真机、发行签名、真实依赖方和安全复核未验收。
+
+### 2026-11-29：K092 / K007 / K008 结果汇总
+
+- **K092 保持 TODO：** K091 前置未齐，只汇总独立实验切片。[Windows](evidence/K092_WINDOWS.md) 为 Windows Server 2022 Standard 21H2 build 20348 / cloud-hypervisor 虚拟机，两种宿主均未签名；[Apple](evidence/K092_APPLE.md) 为 macOS 26.6.2 / Apple M4 Pro 虚拟机、Xcode 26.6，及 iPhone 17 / iOS 26.5 模拟器，应用包均 ad hoc 签名；[Android](evidence/K092_ANDROID.md) 为 Android 35 模拟器 debug 包。Windows/Apple 已对照默认与实验宿主、包内资源/空 grants 和原生事件直调 Rust 的最小撤权通路；Android 仍经 JS。直调只拒绝旧授权，不会立即清除已显示内容或解密内存，不等于正式 Swift/Kotlin 跨平台接口。
+- **K092 的失败与 BLOCKED：** masked TSX 原始 trace 明文、macOS 调度中心不撤权/缩略图可见等问题不变；macOS 开发宿主自动测试仅 4/13，不以 headless 通过覆盖 9 项失败。Windows 睡眠/休眠需实体机或 S3/S4 虚拟机，RDP/口令解锁需专用测试账号及客户端，剪贴板历史/云同步需 Windows 10/11 及合成测试微软账号，桌面复制录屏/外接采集需 GPU 实体机及采集设备；发行签名/安装包需证书或签名服务授权。Apple iOS 真机需设备、开发者账号及签名材料，macOS 睡眠需实体 Mac 或可保证唤醒的虚拟机，发行签名/公证/Gatekeeper/资源完整性需 Developer ID 和公证凭据，VoiceOver 需自动化权限会话或人工听读。两端更新替换验证需测试签名根/密钥和本地源；正式撤权接口与 VaultSession 归属须决定并独立审查。安全输入、IME、系统剪贴板、快解锁等逐端验收仍未齐。
+- **K007 保持 DOING：** [Android 证据](evidence/K007.md)来自 Android 35 x86_64 Google APIs 模拟器、debug 签名包、KDBX 4.1 合成库；系统界面 probe 30/30（自动填充 13、密码 10、通行密钥 7）。Rust 直调与 ES256 创建、持久化重开、合成依赖方验签不代表真机或真实网站。BLOCKED：Android 14+ 真机需设备；真实依赖方正反测试需 K048/K051 完成及测试网站/浏览器；发行包需签名钥匙；另需人工独立安全复核。KDF 预算、普通 App 来源/Digital Asset Links、包可见性/熄屏时序、冷启动/保存中断/低内存/多用户等仍未齐。
+- **K008 保持 DOING：** [Apple 凭据扩展证据](evidence/K008.md)仅为 iPhone 17 / iOS 26.5 模拟器、Swift 6.3.3 / iOS SDK 26.5、ad hoc 签名，主程序/扩展分目标静态链接 Rust。已测密码正常路径、取消/错口令、终止主程序后扩展独立填充、App Group/Keychain 访问组。epoch 撤权只由宿主机改容器文件模拟；扩展没有自己的超时锁库。系统通行密钥全流程、来源/索引污染反例、Argon2id 64/256 MiB 预算、其余 entitlement 组合和 iOS 27.0 未测；AES-KDF 下约 36 MiB 占用不证明预算检查有效。BLOCKED：真机内存/数据保护/用户验证需设备、开发者账号、证书及描述文件；发行 entitlement 需登记 App ID/App Group 及配置；App Store entitlement 需提审；通行密钥 UV 需真机生物识别或设备密码；另需人工独立安全复核。
+- BLOCKED 逐项解除条件统一列于 [TASKS](TASKS.md)。本次只重放本地证据与实验代码，不改 evidence 结论，不将模拟器/虚拟机、ad hoc/debug/未签名包、Linux 测试计作真机、发行、四端验收或 GN；生产 writer、merge 与真实资料闸门仍关闭。K003 的两个本地合并补丁只改隔离的 Rust preservation/merge 实验，未被 NSH/wasm_core 的八补丁构建引用，本次不带入；共享早期 NSH 祖先不等于功能依赖。
+
+### 既有切片进展
+
+- **K093 Web Chrome 切片：** Worker bridge 避开 NSH custom/getrandom wasm_js 直链冲突；完整 Web 组装与 Linux Chrome 156 headless 三样本分页/搜索/单字段编辑/下载、真实 receipt 和 oracle 5/5。错误口令/立即取消、旧句柄拒绝、锁库 Worker 归零及 CSP 事件 0 已测；favicon 404 保留。Firefox/Safari/移动 Web、读屏/IME/视觉、多标签、trap 重启、在途中途锁库未验证，Web 屏障返回 UNSUPPORTED_WEB。K093 为 DOING，K070/K071 前置未齐，Worker 不是秘密隔离边界，下载不是生产 writer；见 [K093](evidence/K093.md)。
+- **K007 Android 自动填充与凭据提供服务合成实验：** Kotlin `AutofillService` 和 Android 14+ `CredentialProviderService` 直调共享 Rust 核心，在 Android 35 模拟器上经系统填充界面和系统凭据管理器界面实测 30/30（自动填充 13、密码 10、通行密钥 7）：锁库只给解锁入口、候选不带密码、选中后重新核对来源、同包名换钥匙重签和自报网页来源都拿不到条目；通行密钥合成样例（passkey-rs 0.5.0，ES256，只收白名单浏览器来源）能新建、保存后重开再签名，实验登录页验签通过，KeePassXC 能读回保存后的库。实测中更正了两件事：此前的合成库其实是 KDBX 3.1（现已改成 4.1 并全部重跑）；JNI 壳出错时会让进程崩溃（已修）。只是模拟器和 debug 包；依赖方不是真实网站，真机通行密钥未做，包可见性方案、熄屏广播时序、通行密钥备份标志待定，锁库收不回已交给系统的候选标题和用户名。K007 为 DOING，见 [K007](evidence/K007.md)。
 
 - **K092 Android 模拟器切片：** NSH 默认宿主在 API 35 模拟器上进入最近任务不撤权（旧票据仍可读字段），任务卡片露出条目标题；清单带 `INTERNET` 且允许备份。实验宿主加 `FLAG_SECURE`、空 grants、无权限清单、禁备份和 `keex.revoke` 后，同一界面包对照撤权。撤权事件仍经 JS，Kotlin 直调 Rust 未做；开发宿主 13 项自动测试中 1 项因驱动不支持 `setLifecycle` 未验证。仅模拟器、debug 签名，K092 仍 TODO，见 [K092_ANDROID](evidence/K092_ANDROID.md)。
 

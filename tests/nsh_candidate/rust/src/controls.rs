@@ -1,12 +1,16 @@
 use nsh_core::clipboard::{ClipboardBackend, MemoryClipboard};
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Condvar, Mutex};
 
+/// 线程屏障只在原生端使用。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 pub(crate) struct DeliveryGate {
     state: Mutex<(bool, bool)>,
     changed: Condvar,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl DeliveryGate {
     pub fn pause(&self) {
         let mut state = self.state.lock().unwrap();

@@ -14,7 +14,7 @@ A local-first personal data vault built around KeePass KDBX.
 
 ## 开发与云端接手
 
-先读 [项目契约](AGENTS.md) 和 [云端交接](docs/CLOUD_HANDOFF.md)。克隆后使用 Python 3.12+ 与系统时区数据运行无额外依赖的基线检查：
+先读 [项目契约](AGENTS.md)、[云端交接](docs/CLOUD_HANDOFF.md) 和 [接手规范](docs/HANDOFF.md)（当前目标、要求、验收、推送与合并规则）。克隆后使用 Python 3.12+ 与系统时区数据运行无额外依赖的基线检查：
 
 ```sh
 python3 -B scripts/check.py

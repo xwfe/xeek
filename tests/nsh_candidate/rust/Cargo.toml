@@ -5,6 +5,18 @@ edition = "2021"
 publish = false
 
 [dependencies]
-keex-wasm-core = { path = "../../wasm_core" }
 nsh-core = { git = "https://github.com/longbridge/nsh", rev = "2f51d8611677c8a6bbad937b39756e8d0cc45350", features = ["declarations"] }
 serde_json = "1"
+
+# 原生端在本进程里持有密码库。
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+keex-wasm-core = { path = "../../wasm_core" }
+
+# Web 端只和 K070 的 Worker 通信，不把 KDBX 核心编进 NSH 运行时。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+futures-channel = "0.3"
+futures-util = { version = "=0.3.34", default-features = false }
+gloo-timers = { version = "=0.4.1", features = ["futures"] }
+js-sys = "0.3"
+wasm-bindgen = "=0.2.129"
+web-sys = { version = "0.3", features = ["Blob", "Document", "Element", "Event", "HtmlAnchorElement", "HtmlElement", "MessageEvent", "Url", "Window", "Worker", "WorkerOptions", "WorkerType"] }

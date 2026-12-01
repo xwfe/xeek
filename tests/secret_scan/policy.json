@@ -873,15 +873,51 @@
     },
     {
       "path": "tests/nsh_candidate/rust/Cargo.toml",
-      "sha256": "c3789bb0302efa675c4170f2923674c6a5f586f7198ec34a28479055328bd39a",
+      "sha256": "bf27436455cde2c39f8ceabae65146a53bf99f431ce07d2ffc2645ffb5dbc2b2",
       "rules": ["HexHighEntropyString"],
       "reason": "K091审查修订：唯一熵命中为公开NSH v0.6.1完整Git rev，与K090固定提交及Cargo解析source逐一核对，无凭据。"
     },
     {
       "path": "tests/nsh_candidate/rust/Cargo.lock",
-      "sha256": "7f2e939eb0f363d88b87c001c55f5a3ee4de7553049c4caeec2736e402c9d6af",
+      "sha256": "0504972f1b8f5d69b8f884ff65cb51269ebf1c98bfa70e28410a06859778fb7f",
       "rules": ["HexHighEntropyString"],
-      "reason": "K091应用适配crate的公开registry校验和；245份缓存crate归档已逐一SHA-256核对。审查修订仅增加nsh-core/macros的公开NSH固定Git提交来源，无凭据或私有来源。"
+      "reason": "K007 URL策略叠加K093超时：为keex-wasm-core默认依赖补url边，保留gloo-timers 0.4.1及futures-util直接依赖；registry版本、checksum和公开NSH来源与两侧已审查锁文件逐一不变，无凭据或私有来源。"
+    },
+    {
+      "path": "tests/nsh_candidate/windows_host/Cargo.toml",
+      "sha256": "7ba2f74233d8b441ededfbfb076b387e18ea7adbe4112d0f27bc35f2e74a114f",
+      "rules": ["HexHighEntropyString"],
+      "reason": "K092 Windows实验宿主：三处熵命中都是公开NSH v0.6.1完整Git rev，与K090固定提交一致，无凭据。"
+    },
+    {
+      "path": "tests/nsh_candidate/windows_host/Cargo.lock",
+      "sha256": "de27388c85ab762c35f0fd2ba9aa17470d7df80035a8d6b528020e8d65e94905",
+      "rules": ["HexHighEntropyString"],
+      "reason": "K092 Windows实验宿主原登记公开registry校验和387项：374项与缓存归档核对，其余13项与固定提交、已入库锁文件或crates.io索引一致。本次补齐url直接依赖及Web桥接依赖，新增三项校验和与nsh_candidate/rust/Cargo.lock一致；url保持2.5.9，不升级既有包版本，无凭据或私有来源。"
+    },
+    {
+      "path": "tests/nsh_candidate/macos_host/Cargo.toml",
+      "sha256": "b7ed287521a8773cc787185fbf1e72b8051f7ea20a96c7ba82f503eece64998c",
+      "rules": ["HexHighEntropyString"],
+      "reason": "K092 Apple实验宿主：唯一熵命中为公开NSH v0.6.1完整Git rev，与K090固定提交逐一核对一致，无凭据。"
+    },
+    {
+      "path": "tests/nsh_candidate/macos_host/Cargo.lock",
+      "sha256": "ceea2a0de5be28a407097dded74bd5e97715efb7add65eaf78d8dc9571b65f0e",
+      "rules": ["HexHighEntropyString"],
+      "reason": "K092 Apple实验宿主原登记公开registry校验和：369份与缓存归档核对，7份与NSH固定提交锁文件一致，2份与crates.io索引一致。本次补齐url直接依赖及Web桥接依赖，新增三项校验和与nsh_candidate/rust/Cargo.lock一致；url保持2.5.9，不升级既有包版本，无凭据或私有来源。"
+    },
+    {
+      "path": "tests/nsh_candidate/ios_host/Cargo.toml",
+      "sha256": "25047d32579e8e9235ad6a84ef14fa420664d98b3888fe44b011992374a2b638",
+      "rules": ["HexHighEntropyString"],
+      "reason": "K092 Apple实验宿主：唯一熵命中为公开NSH v0.6.1完整Git rev，与K090固定提交逐一核对一致，无凭据。"
+    },
+    {
+      "path": "tests/nsh_candidate/ios_host/Cargo.lock",
+      "sha256": "d4b5b1be702edb61cd82385dcdd2586ee2288b3d8e4b8b51a3a0017f9eb8e118",
+      "rules": ["HexHighEntropyString"],
+      "reason": "K092 Apple实验宿主原登记公开registry校验和：369份与缓存归档核对，7份与NSH固定提交锁文件一致，2份与crates.io索引一致。本次补齐url直接依赖及Web桥接依赖，新增三项校验和与nsh_candidate/rust/Cargo.lock一致；url保持2.5.9，不升级既有包版本，无凭据或私有来源。"
     },
     {
       "path": "tests/secret_scan/tests/test_gate.py",
@@ -966,7 +1002,7 @@
     },
     {
       "path": "tests/wasm_core/Cargo.lock",
-      "sha256": "5252c808f0dece856f9f8272f4efcc03ba64713d30d079495b0c40226fe70adc",
+      "sha256": "7d0e4c641e8f2e2c107e43a7a227a70979ddffdec7cce3c00d2e761082c1d577",
       "rules": [
         "HexHighEntropyString"
       ],
@@ -989,6 +1025,12 @@
         "KeywordDetector"
       ],
       "reason": "分组 UUID 路径与故意写错的公开测试密码。"
+    },
+    {
+      "path": "tests/android_credentials/build.py",
+      "sha256": "fe89d66e8e4ce1b79647abb3f38a92971563ec64fc0c25ddfc262f9b7da866ab",
+      "rules": ["KeywordDetector"],
+      "reason": "K007 公开合成主密码 keex-k007-synthetic，只用于现场生成的模拟器合成库；库和安装包不入库。"
     }
   ]
 }
