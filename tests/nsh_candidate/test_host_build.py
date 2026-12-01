@@ -13,6 +13,31 @@ class BuildReached(Exception):
 
 
 class HostBuildTest(unittest.TestCase):
+    def test_disjoint_output_symlink_preserves_target(self):
+        for host in ("macos_host", "ios_host"):
+            with self.subTest(host=host), tempfile.TemporaryDirectory() as temporary:
+                parent = pathlib.Path(temporary)
+                source = parent / "input.app"
+                source.mkdir()
+                target = parent / "valuable.app"
+                target.mkdir()
+                sentinel = target / "sentinel.txt"
+                sentinel.write_text("keep this file", encoding="utf-8")
+                output = parent / "output.app"
+                output.symlink_to(target, target_is_directory=True)
+                script = ROOT / host / "build.py"
+                with patch("sys.argv", [str(script), str(source), str(output)]), \
+                        patch("subprocess.run") as build, \
+                        patch("shutil.copy2", side_effect=BuildReached):
+                    try:
+                        runpy.run_path(str(script), run_name="__main__")
+                    except (SystemExit, BuildReached):
+                        pass
+                self.assertTrue(sentinel.exists(), "output symlink target was deleted")
+                self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep this file")
+                self.assertTrue(output.is_symlink())
+                build.assert_not_called()
+
     def test_overlap_rejected_before_build_or_delete(self):
         with tempfile.TemporaryDirectory() as temporary:
             parent = pathlib.Path(temporary)
