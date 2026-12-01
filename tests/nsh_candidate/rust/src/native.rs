@@ -53,17 +53,39 @@ struct PendingCopy {
     receipt: Option<(PathBuf, Option<Vec<u8>>)>,
 }
 
+fn atomic_receipt(path: &Path, bytes: &[u8], check: impl Fn() -> Result<(), String>) -> Result<(), String> {
+    use std::io::Write;
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| "CLOCK")?.as_nanos();
+    let temporary = path.with_extension(format!("{}-{stamp}.tmp", std::process::id()));
+    check()?;
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&temporary)
+        .map_err(|_| "SAVE_IO".to_owned())?;
+    let result = (|| {
+        check()?;
+        file.write_all(bytes).map_err(|_| "SAVE_IO".to_owned())?;
+        check()?;
+        file.sync_all().map_err(|_| "SAVE_IO".to_owned())?;
+        drop(file);
+        check()?;
+        fs::rename(&temporary, path).map_err(|_| "SAVE_IO".to_owned())
+    })();
+    if result.is_err() && fs::remove_file(&temporary).is_err() {
+        eprintln!("save-copy receipt temporary cleanup failed: SAVE_IO");
+    }
+    result
+}
+
 impl PendingCopy {
     fn cleanup(&mut self) -> Result<(), String> {
         let mut failed = false;
         if let Some((path, previous)) = self.receipt.take() {
             let result = match previous {
-                Some(bytes) => fs::write(path, bytes),
-                None => fs::remove_file(path),
+                Some(bytes) => atomic_receipt(&path, &bytes, || Ok(())),
+                None => fs::remove_file(path).or_else(|error| {
+                    if error.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(error) }
+                }).map_err(|_| "SAVE_IO".into()),
             };
-            if let Err(error) = result {
-                failed |= error.kind() != std::io::ErrorKind::NotFound;
-            }
+            failed |= result.is_err();
         }
         if self.created {
             if let Err(error) = fs::remove_file(&self.path) {
@@ -101,7 +123,7 @@ impl PendingCopy {
                 self.receipt = Some((receipt_path.to_owned(), previous));
                 Ok(())
             })?;
-            permit.run(|| fs::write(receipt_path, receipt).map_err(|_| "SAVE_IO".into()))?;
+            atomic_receipt(receipt_path, receipt, || permit.run(|| Ok(())))?;
             permit.run(|| Ok(()))
         })();
         if let Err(error) = result {

@@ -5,6 +5,54 @@ use std::time::Instant;
 const PASSWORD: &str = "keex-synthetic-V41-VAULT";
 
 #[test]
+fn atomic_receipt_rejects_before_rename_without_partial_output() {
+    let session = VaultSession::new();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+        "target/test-atomic-failure-{}-{}", std::process::id(), session.binding
+    ));
+    fs::create_dir_all(&root).unwrap();
+    let path = root.join("receipt.json");
+    fs::write(&path, b"original").unwrap();
+    let checks = std::cell::Cell::new(0);
+    let result = atomic_receipt(&path, b"replacement", || {
+        checks.set(checks.get() + 1);
+        if checks.get() == 4 { Err("STALE_SESSION".into()) } else { Ok(()) }
+    });
+    assert_eq!(result, Err("STALE_SESSION".into()));
+    assert_eq!(fs::read(&path).unwrap(), b"original");
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+    atomic_receipt(&path, b"", || Ok(())).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"");
+    assert_eq!(atomic_receipt(&root.join("missing/receipt.json"), b"data", || Ok(())), Err("SAVE_IO".into()));
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn receipt_replacement_does_not_truncate_existing_inode() {
+    let session = VaultSession::new();
+    let permit = OutputPermit {
+        generation: session.generation.clone(), epoch: session.epoch,
+        host: host_generation(), revocation: host_revocation(),
+    };
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+        "target/test-atomic-{}-{}", std::process::id(), session.binding
+    ));
+    let copy = root.join("copy.kdbx");
+    let mut pending = permit.write_copy(&copy, b"synthetic copy", || Ok(())).unwrap();
+    let old = root.join("old.json");
+    let receipt = root.join("receipt.json");
+    fs::write(&old, b"original receipt").unwrap();
+    fs::hard_link(&old, &receipt).unwrap();
+    pending.commit(&permit, &receipt, b"replacement").unwrap();
+    pending.finish(&permit).unwrap();
+    let original = fs::read(&old).unwrap();
+    assert_eq!(fs::read(&receipt).unwrap(), b"replacement");
+    fs::remove_dir_all(&root).unwrap();
+    assert_eq!(original, b"original receipt");
+}
+
+#[test]
 fn rollback_failure_preserves_stale_error_and_unrelated_files() {
     let session = VaultSession::new();
     let permit = OutputPermit {
