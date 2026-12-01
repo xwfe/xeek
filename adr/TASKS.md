@@ -16,6 +16,7 @@
 | [K004](evidence/K004.md) | DOING | 同一份 Rust 核心接 Flutter、Kotlin、Swift；Android 真机上 Flutter 主进程和不加载 Flutter 的 Kotlin 进程都通过独立核对；解锁前 KDF 预算检查、panic 防护 | iOS 暂停（优先级最低）；真正的自动填充服务（K007）；动态库打包方式；NSH 主 UI 桥另由 K091 验证 |
 | [K007](evidence/K007.md) | DOING | Android 35 x86_64 Google APIs 模拟器、debug 签名包、KDBX 4.1 合成库；Kotlin 填充/凭据提供服务直调 Rust，不加载 NSH/QuickJS/Flutter；系统界面 30/30（填充 13、密码 10、通行密钥 7），ES256 合成依赖方创建、保存重开与验签 | BLOCKED：Android 14+ 真机、真实依赖方正反测试、发行签名与独立安全复核；解除条件见下表。普通 App 通行密钥/Digital Asset Links、保存密码、真实浏览器、包可见性/熄屏广播时序/备份标志等未齐；不是真实网站或生产验收 |
 | [K008](evidence/K008.md) | DOING | iPhone 17 / iOS 26.5 模拟器、ad hoc 签名；主程序与凭据扩展分目标直调 Rust；密码填充正常路径、取消/错口令、终止主程序、App Group/Keychain 访问组已测；epoch 撤权仅为宿主机直接改容器文件的模拟 | BLOCKED：iOS 真机、发行 entitlement/App Group/Keychain 访问组、App Store 审批、真实用户验证和独立安全复核；解除条件见下表。通行密钥系统流程、索引污染/来源反例、Argon2 预算未测，扩展无自己的超时锁库，不能标 DONE |
+| [K009](evidence/K009.md) | TODO | [ADR-0009 提案](0009-rust-writer-selection.md)：固定候选/许可、历史无损证据、支持矩阵、八补丁成本、替换边界与补证责任；只准备材料，明示全部阻塞，未批准 writer | K003/K004/K007/K008 均未完成；官方/移动富功能来源、严格往返与 merge 缺陷、旧格式策略、逐端保存恢复、上游维护/传递许可与独立裁决未齐；生产写入仍关闭，不因文档准备标 REVIEW/DONE |
 | [K011](evidence/K011_FORUI.md) | DOING | forui 0.27.7 界面预实验：合成数据的五导航、1 万条列表、详情和设置页；28 项组件测试、Android 11 模拟器和三个浏览器的严格 CSP 实测。forui 有 7 处默认值要 keex 补，实验页都补上并验证了；Web 中文字体自托管后正常 | 按 ADR-0008 转为 NSH/TSX 设计系统目标；ForUI 仅保留对照，不再扩建。NSH 的 iOS/读屏/真实中文输入法/性能与 Web 全待 K091/K093 重验；旧 Flutter Web 读屏拼音问题留档；依赖 K010 尚未开始 |
 | [K068](evidence/K068.md) | REVIEW | v1 字段契约与可执行检查器 | 人工独立复核 |
 | [K069](evidence/K069.md) | DOING | 三格式领域库、同 RP 多 Passkey、1k/10k 规模矩阵；尚未判定无损 | 多客户端来源，真机、iOS 扩展和浏览器的资源实测 |

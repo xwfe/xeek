@@ -12,6 +12,7 @@
 | [0006-personal-data-vault.md](0006-personal-data-vault.md) | 个人数据保险柜定位、范围、五导航与并入现有架构的决策 |
 | [0007-web-vault-client.md](0007-web-vault-client.md) | 独立 Web 客户端、浏览器保存/授权/同步和 GW0–GW2 门槛 |
 | [0008-nsh-unified-clients.md](0008-nsh-unified-clients.md) | NSH/TSX + Rust 四原生端、独立 Web、迁移门槛 GN 与复用/退出边界 |
+| [0009-rust-writer-selection.md](0009-rust-writer-selection.md) | K009 writer 选型提案：全部阻塞，固定候选/许可、维护成本、支持矩阵与替换边界；未批准 writer |
 | [PERSONAL_VAULT_SPEC.md](PERSONAL_VAULT_SPEC.md) | 金融、通信、卡片、资料关系、维护规则及安全数据契约 |
 | [K068_FIELD_CONTRACT.md](K068_FIELD_CONTRACT.md) | v1 字段编码、保护、业务原子组、关系和日期的可执行合成契约 |
 | [PERSONAL_VAULT_PLAN.md](PERSONAL_VAULT_PLAN.md) | 增量阶段、K068–K089 任务细化、18 个验收场景及交接入口 |
@@ -52,6 +53,7 @@
 | [evidence/K003.md](evidence/K003.md) | keepass-rs 与 kdbx.dart 同样本读改写预实验，两者都未达无损 |
 | [evidence/K003_MINIMAL.md](evidence/K003_MINIMAL.md) | 真实最小反例、直接上游版本探针、缺陷范围修正与修补成本 |
 | [evidence/K003_RUST_PATCH.md](evidence/K003_RUST_PATCH.md) | 隔离 Rust 图标/历史补丁、重开引用修复与剩余生命周期缺口 |
+| [evidence/K009.md](evidence/K009.md) | writer 选型材料的历史证据数字、复跑入口与未达标边界，K009 仍 TODO |
 | [evidence/K011_FORUI.md](evidence/K011_FORUI.md) | forui 0.27.7 界面预实验：读屏、200% 大字、中文输入、Web 严格 CSP 与中文字体自托管 |
 | [evidence/K068.md](evidence/K068.md) | 字段契约 v1 的检查器与反例 |
 | [evidence/K069.md](evidence/K069.md) | 个人资料合成库与参考客户端逐阶段对照 |
