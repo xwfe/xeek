@@ -2,6 +2,8 @@
 
 把 K003 同一套补丁的 keepass 0.15.3 编译成 WASM，在浏览器 Worker 里跑。只处理公开合成库，不是生产绑定。结论见 [K070 证据](../../adr/evidence/K070.md)。
 
+K091 另以 path 依赖直接复用本 crate 的 `rlib` / `pub mod core`，新增标题分页摘要和单字段只读访问；原 open/set_username/save、C ABI/JNI/WASM 壳与 writer 逻辑不变。NSH 适配和验证位于 [nsh_candidate](../nsh_candidate/README.md)，不把 NSH 依赖引入本核心。
+
 ## 怎么跑
 
 工具链只装在这个目录（`.toolchain/`，约 560 MB），不动全局环境。从仓库根目录执行：
@@ -22,6 +24,8 @@ Safari 和真机：`node drive-core.mjs --serve 47113`，把打印的地址贴�
 | --- | --- |
 | [src/core.rs](src/core.rs) | 浏览器和原生共用的一份逻辑 |
 | [src/web.rs](src/web.rs)、[src/native.rs](src/native.rs) | 两个薄壳：wasm-bindgen 导出和 C ABI |
+| [src/android.rs](src/android.rs) | Kotlin 用的 JNI 壳，只在 Android 上编译 |
+| [src/passkey.rs](src/passkey.rs) | K007 通行密钥样例：条目里的 `KPEX_PASSKEY_*` 字段交给 passkey-rs 创建和签名。只在 `--features passkey` 时编译，WASM 不带；取舍和已知问题见 [K007 证据](../../adr/evidence/K007.md) |
 | [build.py](build.py) | 核对缓存哈希、打补丁、编译 |
 | [check_outputs.py](check_outputs.py) | 浏览器写出的库交给独立 oracle、原生补丁库和 KeePassXC 核对 |
 | [compare_candidates.py](compare_candidates.py) | 社区候选和补丁版用同一批输入比较 |

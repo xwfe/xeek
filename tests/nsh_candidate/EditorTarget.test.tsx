@@ -1,0 +1,34 @@
+import { expect, open, test } from "nsh/test";
+
+test("首条用户名始终编辑当前页首条，翻页和搜索清空", async () => {
+  const app = await open("./App.tsx");
+  await app.press("id:sample-1000");
+  await app.type("id:vault-password", "keex-synthetic-M41-SCALE-1000-SMALL");
+  await app.press("id:unlock");
+  await app.waitFor("text:摘要已加载");
+  await app.type("id:search", "合成服务账户");
+  await app.press("id:search-submit");
+  await app.waitFor("text:摘要已加载");
+  await app.press("id:summary-row-1");
+  await app.press("id:detail-back");
+  await app.type("id:field", "synthetic-first-card-only");
+  await app.press("id:edit");
+  await app.waitFor("text:单字段已修改");
+  await app.press("id:search-submit");
+  await app.waitFor("text:摘要已加载");
+  expect(app.value("id:field")).toBe("");
+  await app.press("id:read");
+  await app.waitFor("text:单字段已读取");
+  expect(app.value("id:field")).toBe("synthetic-first-card-only");
+  await app.press("id:next-page");
+  await app.waitFor("text:无匹配摘要");
+  expect(app.value("id:field")).toBe("");
+  await app.press("id:previous-page");
+  await app.waitFor("text:摘要已加载");
+  await app.type("id:field", "synthetic-pending-draft");
+  await app.clear("id:search");
+  await app.type("id:search", "no-synthetic-match-editor");
+  await app.press("id:search-submit");
+  await app.waitFor("text:无匹配摘要");
+  expect(app.value("id:field")).toBe("");
+});
