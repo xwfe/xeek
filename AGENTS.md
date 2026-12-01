@@ -1,5 +1,15 @@
 # keex 项目契约
 
+## 当前目标、要求与验收标准
+
+目标：在 L0 合成实验中验证 KDBX 4.1 无损读写和 NSH + TSX / Rust 跨端方案，为中文、本地优先的个人数据保险柜打基础。**生产写入仍关闭**；K010 生产骨架须等 K009（writer 裁决）和 K094（GN 迁移裁决），两者不能相互替代。
+
+- **先核对再领取。** `git fetch origin`、`git status --short --branch`、`git rev-parse HEAD`；只从 [TASKS](adr/TASKS.md) 领一个依赖满足的小项，证据写 [STATUS](adr/STATUS.md) 及对应任务证据。#11/#15 已进 main，K093 的 #12 和原生实验的 #13 也已随之进入 main；不重复重放。若 [#16](https://github.com/xwfe/xeek/pull/16) 仍开放，先核对分支上的 Apple 重置撤权与另存 receipt 回滚证据，不因 PR 合并勾选平台验收。
+- **K003 → K009（writer）。** 先按 [保留补丁验证](tests/rust_preservation/README.md) 跑 `python3.12 -B tests/run_python_tests.py --suite oracle --pattern test_official_keepass.py -v` 与 `python3.12 -B tests/rust_preservation/merge_probe.py`。登记的合成样本须通过预期断言；探针通过只说明能稳定复现已知缺陷。候选须用保存、重开及独立 oracle 证明历史顺序、附件引用和冲突处理无损；补齐官方富功能、KeeAgent、移动端样本与旧格式策略，待 K002/K069 和独立裁决解阻后才考虑放开写入。
+- **K091/K107 → K092/K094（原生）。** 先按 [K107](adr/evidence/K107_ANDROID_TALKBACK.md) 在 Android 单输入框验证双停靠，再修复并复测空值、有值、遮罩、中文组字和焦点恢复；TalkBack 对一个可编辑控件只停靠一次。跑 `cargo test --locked --manifest-path tests/nsh_candidate/rust/Cargo.toml --lib -- --nocapture --test-threads=1`，要求 0 失败；按 [AC-NSH](adr/ACCEPTANCE.md) 逐端验中文输入、读屏、撤权与发行签名。K007/K008 的凭据扩展另需真机、发行权限和独立安全复核；headless、模拟器与 debug 签名不解阻。K106 的 Apple 跨进程写入协调须先完成 macOS 双进程交错验证并等 K009。
+- **K070/K071 → K093，K072 同步另验。** 按 [K093](adr/evidence/K093.md) 的构建与浏览器命令复跑，要求另存副本经 oracle 对照，锁库/取消后旧句柄拒绝、Worker 归零、严格 CSP 无违规；补齐 Firefox/Safari/移动 Web 和多标签反例。同步按 [K072](adr/evidence/K072.md) 验证条件提交和授权撤销，OneDrive 需专用测试账号，不用 WebDAV 结果代替。
+- **本地文档门禁。** 若 `python3.12` 不在云端 PATH，用 `~/.local/bin/python3.12`；`python3.12 -B scripts/check.py` 须全部通过。准确暂存后跑 `python3.12 -B tests/secret_scan/scan.py` 和同命令加 `--worktree`，两次都须退出 0 且 `finding_count=0`；缺依赖按 [扫描说明](tests/secret_scan/README.md) 安装锁定 wheel，不绕过扫描。最后 `git diff --cached --check` 无输出。以上不是平台或发行验收。
+
 ## 产品与语言
 
 - 默认使用简体中文。界面、交互提示、设计稿、实施文档与面向用户的说明均中文优先；协议名、代码标识符、品牌名和用户原始数据不强行翻译。
