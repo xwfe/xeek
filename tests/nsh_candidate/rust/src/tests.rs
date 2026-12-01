@@ -5,6 +5,69 @@ use std::time::Instant;
 const PASSWORD: &str = "keex-synthetic-V41-VAULT";
 
 #[test]
+fn preparing_copy_directory_rechecks_lock_and_host_revocation() {
+    for revoke_host in [false, true] {
+        let mut session = VaultSession::new();
+        let permit = OutputPermit {
+            generation: session.generation.clone(),
+            epoch: session.epoch,
+            host: host_generation(),
+            revocation: host_revocation(),
+        };
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "target/test-copy-{}-{}", std::process::id(), session.binding
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let receipt = dir.join("receipt-baseline.json");
+        fs::write(&receipt, b"original receipt").unwrap();
+        let copy = dir.join("copy.kdbx");
+        let result = permit.write_copy(&copy, b"synthetic copy", &receipt, b"new receipt", || {
+            fs::create_dir_all(&dir)?;
+            if revoke_host { host_revoke(); } else { session.lock(); }
+            Ok(())
+        });
+        let exists = copy.exists();
+        let unchanged = fs::read(&receipt).unwrap() == b"original receipt";
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!((result, exists, unchanged), (Err("STALE_SESSION".into()), false, true), "host={revoke_host}");
+    }
+}
+
+#[test]
+fn copy_writer_handles_empty_bytes_collision_and_io_failure() {
+    let mut session = VaultSession::new();
+    let permit = OutputPermit {
+        generation: session.generation.clone(),
+        epoch: session.epoch,
+        host: host_generation(),
+        revocation: host_revocation(),
+    };
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+        "target/test-writer-{}-{}", std::process::id(), session.binding
+    ));
+    fs::create_dir_all(&dir).unwrap();
+    let copy = dir.join("copy.kdbx");
+    let receipt = dir.join("receipt.json");
+    for bytes in [b"synthetic copy".as_slice(), b"".as_slice()] {
+        permit.write_copy(&copy, bytes, &receipt, b"receipt", || Ok(())).unwrap();
+        assert_eq!(fs::read(&copy).unwrap(), bytes);
+        assert_eq!(fs::read(&receipt).unwrap(), b"receipt");
+        assert_eq!(permit.write_copy(&copy, b"replacement", &receipt, b"changed", || Ok(())), Err("SAVE_IO".into()));
+        assert_eq!(fs::read(&copy).unwrap(), bytes);
+        assert_eq!(fs::read(&receipt).unwrap(), b"receipt");
+        fs::remove_file(&copy).unwrap();
+    }
+    assert_eq!(permit.write_copy(&copy, b"copy", &dir, b"receipt", || Ok(())), Err("SAVE_IO".into()));
+    assert!(!copy.exists());
+    assert_eq!(fs::read(&receipt).unwrap(), b"receipt");
+    session.lock();
+    assert_eq!(permit.write_copy(&copy, b"copy", &receipt, b"changed", || panic!("stale preparation")), Err("STALE_SESSION".into()));
+    assert!(!copy.exists());
+    assert_eq!(fs::read(&receipt).unwrap(), b"receipt");
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn queued_copy_rejects_host_revocation_on_writer_thread() {
     let session = VaultSession::new();
     let permit = OutputPermit {

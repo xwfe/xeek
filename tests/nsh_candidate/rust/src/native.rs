@@ -1,6 +1,6 @@
 use std::{
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU32, Ordering},
         Arc,
@@ -46,6 +46,32 @@ struct OutputPermit {
 }
 
 impl OutputPermit {
+    fn write_copy(
+        &self,
+        copy: &Path,
+        bytes: &[u8],
+        receipt_path: &Path,
+        receipt: &[u8],
+        prepare: impl FnOnce() -> std::io::Result<()>,
+    ) -> Result<(), String> {
+        use std::io::Write;
+        self.run(|| prepare().map_err(|_| "SAVE_IO".into()))?;
+        let mut file = self.run(|| {
+            fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(copy)
+                .map_err(|_| "SAVE_IO".into())
+        })?;
+        let result = self.run(|| file.write_all(bytes).map_err(|_| "SAVE_IO".into()))
+            .and_then(|()| self.run(|| fs::write(receipt_path, receipt).map_err(|_| "SAVE_IO".into())));
+        drop(file);
+        if result.is_err() {
+            fs::remove_file(copy).map_err(|_| "SAVE_IO")?;
+        }
+        result
+    }
+
     fn run<T>(&self, write: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
         if self.generation.load(Ordering::SeqCst) != self.epoch
             || self.host.load(Ordering::SeqCst) != self.revocation
@@ -336,28 +362,22 @@ impl VaultSession {
             revocation: s.host_revocation,
         });
         let output_ticket = ticket.clone();
-        let copy = blocking(move || permit.run(|| -> Result<String, String> {
-            use std::io::Write;
-            fs::create_dir_all(&dir).map_err(|_| "SAVE_IO")?;
+        let copy = blocking(move || -> Result<String, String> {
             let stamp = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_err(|_| "CLOCK")?
                 .as_nanos();
             let name = format!("copy-{}-{stamp}.kdbx", output_ticket.binding);
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(dir.join(&name))
-                .map_err(|_| "SAVE_IO")?;
-            file.write_all(&bytes).map_err(|_| "SAVE_IO")?;
             let receipt = serde_json::json!({"copy": name, "entry": edited, "sample": sample});
-            fs::write(
-                dir.join(format!("receipt-{sample}.json")),
-                receipt.to_string(),
-            )
-            .map_err(|_| "SAVE_IO")?;
+            permit.write_copy(
+                &dir.join(&name),
+                &bytes,
+                &dir.join(format!("receipt-{sample}.json")),
+                receipt.to_string().as_bytes(),
+                || fs::create_dir_all(&dir),
+            )?;
             Ok(name)
-        }))
+        })
         .await
         .map_err(|_| "WORKER_FAILED")?;
         this.with_mut(|s| s.accept(&ticket, vault))?;
