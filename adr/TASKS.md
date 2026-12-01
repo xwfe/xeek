@@ -27,6 +27,7 @@
 | [K091](evidence/K091.md) | DOING | Linux-headless 混合 TSX/Rust runner 实跑；path 复用 wasm_core，合成解锁/分页搜索/单字段读改/保存新副本及严格 oracle 对照通过；1k/10k 实际 TSX→Rust 分页/搜索/编辑副本与切库旧票据拒绝；核心/桥接/渲染提交及可观察延迟分列 | Linux-headless 不计四原生端任何一端通过；Android/iOS/macOS/Windows 构建运行、中文 IME/键盘/读屏、真实布局与 UI 性能未运行；原生宿主 grants、生命周期撤权/敏感输入/签名待逐端验证；不解禁 GN/writer/真实资料 |
 | [K092](evidence/K092.md) | TODO | Linux-headless 撤权/屏障/私有 MemoryClipboard 与 TSX trace 负控制；[Android](evidence/K092_ANDROID.md) 35 模拟器 debug 包；[Windows](evidence/K092_WINDOWS.md) Server 2022 cloud-hypervisor 虚拟机未签名宿主；[Apple](evidence/K092_APPLE.md) macOS 26.6.2 虚拟机及 iPhone 17 / iOS 26.5 模拟器 ad hoc 包。默认/实验宿主对照，Windows/Apple 原生事件直调 Rust 最小撤权通路已测 | K091 前置未完成，保持 TODO；BLOCKED 项与解除条件见下表。masked TSX 原始 trace 明文、macOS 调度中心不撤权等失败项不变；直调只拒绝旧授权，不等于清除 UI/解密内存。Android 仍经 JS，安全输入/IME/读屏/快解锁/系统剪贴板、真机与发行验收未齐，不能标 DONE |
 | [K093](evidence/K093.md) | DOING | NSH Web Worker bridge 与可复现资源组装；Linux Chrome 156 headless 三样本分页/搜索/单字段编辑/下载、真实 receipt、oracle 5/5；错误口令/立即取消/旧句柄拒绝、Worker 归零与 CSP 事件 0；favicon 404 已定位并保留 | K070/K071 前置未 DONE，验收未齐不能标 DONE；Firefox/Safari/移动 Web、读屏/IME/视觉、多标签、Worker trap 后重启、在途请求中途锁库未验证；Web 屏障 UNSUPPORTED_WEB，Worker 不是秘密隔离边界，下载副本不批准生产 writer |
+| [K106](evidence/PR14_REVIEW.md#b3apple-跨进程整库覆盖风险升级未修复) | TODO | Apple App Group 共享库跨进程整库覆盖风险已登记，尚未实施单写者或协调提交 | 依赖 K009，并须先完成 macOS 双进程双向交错验证；生产写入门禁仍关闭，本任务不阻塞当前合并 |
 
 表中 P0/P1/P2 为紧急度，S/M/L 为相对规模，均不是阶段编号或人日承诺。K068–K089 是个人资料/Web 增量，细化见 [专项计划](PERSONAL_VAULT_PLAN.md)；K090–K096 是 [ADR-0008](0008-nsh-unified-clients.md) 的 NSH 迁移与桌面交付任务，状态以上表为准。
 
@@ -238,6 +239,12 @@ iOS与Android同期设计；[M01–M24专项子任务](MOBILE_SYNC_TASKS.md)从�
 | K103 | P1/核心+质量/L | K101 | 可选自托管 Relay、时间队列、取消与版本对账 | 无 KDBX；最小元数据、鉴权、租户隔离、撤销、过期清理、离线状态 |
 | K104 | P2/核心+原生/M | K102,K103 | Bark/ntfy/Gotify/Telegram 等按需适配及系统日历/提醒评估 | 每渠道独立权限、测试、取消；Web Push 另做浏览器许可和后台验证 |
 | K105 | P1/质量/L | K102,K103 | 外部通知独立安全评审、端到端故障和部署恢复 | 重复投递、SSRF、重放、端点变更、撤权、失效设备与隐私回归；未通过禁止启用 |
+
+## Apple 共享库跨进程提交
+
+| 编号 | 优先/角色/规模 | 依赖 | 具体工作与交付物 | 验收 |
+| --- | --- | --- | --- | --- |
+| K106 | P0/核心+原生+质量/L | K009；另需先完成 macOS 双进程双向交错验证 | Apple App Group 共享库跨进程单写者或协调提交；背景见 [PR14 B3](evidence/PR14_REVIEW.md#b3apple-跨进程整库覆盖风险升级未修复)：iOS 扩展注册通行密钥与主程序 KDF 实验都从快照整份写回同一文件，没有版本检查，后写可能覆盖先写。交付统一读版本/校验/编辑/提交协议、冲突拒绝与恢复实现及独立审查证据 | TODO；先在 macOS 双进程双向交错验证风险与协议，再覆盖注册/KDF/重置并发、保存失败/取消、锁库、进程终止与恢复；独立核对凭据与 KDF 不静默丢失，原子 rename 不替代版本协调。生产写入门禁仍关闭，本任务不阻塞当前合并 |
 
 ## 任务领取与证据模板
 
