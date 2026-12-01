@@ -5,6 +5,111 @@ use std::time::Instant;
 const PASSWORD: &str = "keex-synthetic-V41-VAULT";
 
 #[test]
+fn receipt_rollback_after_two_pending_copies_does_not_leave_dangling_reference() {
+    let session = VaultSession::new();
+    let permit = OutputPermit {
+        generation: session.generation.clone(), epoch: session.epoch,
+        host: host_generation(), revocation: host_revocation(),
+    };
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+        "target/test-double-rollback-{}-{}", std::process::id(), session.binding
+    ));
+    fs::create_dir_all(&root).unwrap();
+    let receipt = root.join("receipt-baseline.json");
+    let first_copy = root.join("first.kdbx");
+    let second_copy = root.join("second.kdbx");
+    let first_receipt = serde_json::json!({"copy": "first.kdbx", "entry": "synthetic", "sample": "baseline"}).to_string();
+    let second_receipt = serde_json::json!({"copy": "second.kdbx", "entry": "synthetic", "sample": "baseline"}).to_string();
+    let mut first = permit.write_copy(&first_copy, b"first", || Ok(())).unwrap();
+    first.commit(&permit, &receipt, first_receipt.as_bytes()).unwrap();
+    let mut second = permit.write_copy(&second_copy, b"second", || Ok(())).unwrap();
+    second.commit(&permit, &receipt, second_receipt.as_bytes()).unwrap();
+    assert_eq!(first.rollback("STALE_SESSION".into()), "STALE_SESSION");
+    assert!(!first_copy.exists());
+    assert_eq!(fs::read(&receipt).unwrap(), second_receipt.as_bytes());
+    assert_eq!(second.rollback("STALE_SESSION".into()), "STALE_SESSION");
+    let state = (first_copy.exists(), second_copy.exists(), receipt.exists());
+    fs::remove_dir_all(&root).unwrap();
+    assert_eq!(state, (false, false, false));
+}
+
+#[test]
+fn receipt_rollback_restores_only_a_live_referenced_file() {
+    for previous_kind in ["file", "missing", "directory"] {
+        let session = VaultSession::new();
+        let permit = OutputPermit {
+            generation: session.generation.clone(), epoch: session.epoch,
+            host: host_generation(), revocation: host_revocation(),
+        };
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "target/test-previous-copy-{}-{}", std::process::id(), session.binding
+        ));
+        fs::create_dir_all(&root).unwrap();
+        let previous_copy = root.join("previous.kdbx");
+        match previous_kind {
+            "file" => fs::write(&previous_copy, b"previous").unwrap(),
+            "directory" => fs::create_dir(&previous_copy).unwrap(),
+            _ => (),
+        }
+        let receipt = root.join("receipt-baseline.json");
+        let previous = serde_json::json!({"copy": "previous.kdbx", "entry": "synthetic", "sample": "baseline"}).to_string();
+        fs::write(&receipt, previous.as_bytes()).unwrap();
+        let copy = root.join("new.kdbx");
+        let mut pending = permit.write_copy(&copy, b"new", || Ok(())).unwrap();
+        pending.commit(&permit, &receipt, br#"{"copy":"new.kdbx"}"#).unwrap();
+        pending.discard().unwrap();
+        let state = (copy.exists(), fs::read(&receipt).ok());
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(state, (false, if previous_kind == "file" { Some(previous.into_bytes()) } else { None }));
+    }
+}
+
+#[test]
+fn older_copy_rollback_preserves_newer_committed_receipt() {
+    for old_receipt in [None, Some(b"original receipt".as_slice())] {
+    for later_receipt in [None, Some(b"".as_slice()), Some(b"second receipt".as_slice())] {
+        let session = VaultSession::new();
+        let permit = OutputPermit {
+            generation: session.generation.clone(), epoch: session.epoch,
+            host: host_generation(), revocation: host_revocation(),
+        };
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "target/test-overlap-{}-{}", std::process::id(), session.binding
+        ));
+        fs::create_dir_all(&root).unwrap();
+        let receipt = root.join("receipt-baseline.json");
+        if let Some(bytes) = old_receipt { fs::write(&receipt, bytes).unwrap(); }
+        let first_copy = root.join("first.kdbx");
+        let mut first = permit.write_copy(&first_copy, b"first", || Ok(())).unwrap();
+        let gate = Arc::new(DeliveryGate::default());
+        let worker_gate = gate.clone();
+        let worker_permit = permit.clone();
+        let worker_receipt = receipt.clone();
+        let worker = std::thread::spawn(move || {
+            first.commit(&worker_permit, &worker_receipt, b"first receipt").unwrap();
+            worker_gate.pause();
+            first.finish(&worker_permit)
+        });
+        gate.wait_entered().unwrap();
+        let second_copy = root.join("second.kdbx");
+        if let Some(bytes) = later_receipt {
+            let mut second = permit.write_copy(&second_copy, b"second", || Ok(())).unwrap();
+            second.commit(&permit, &receipt, bytes).unwrap();
+            second.finish(&permit).unwrap();
+        } else {
+            fs::remove_file(&receipt).unwrap();
+        }
+        host_revoke();
+        gate.release();
+        assert_eq!(worker.join().unwrap(), Err("STALE_SESSION".into()));
+        let state = (first_copy.exists(), second_copy.exists(), fs::read(&receipt).ok());
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(state, (false, later_receipt.is_some(), later_receipt.map(<[u8]>::to_vec)));
+    }
+    }
+}
+
+#[test]
 fn atomic_receipt_rejects_before_rename_without_partial_output() {
     let session = VaultSession::new();
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(

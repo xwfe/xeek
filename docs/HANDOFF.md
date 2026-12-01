@@ -46,7 +46,7 @@ keex 是中文优先、本地优先的个人数据保险柜：以 KeePass KDBX �
 python3.12 -B scripts/check.py
 ```
 
-它只覆盖 5 组标准库基线检查，**不代表**生产或平台能力验收。更换分支后先 `git status --short --branch` 与 `git rev-parse HEAD`，确认工作树和基线。
+云端若 `python3.12` 不在 PATH 且已安装到用户目录，以下命令用 `~/.local/bin/python3.12`。基线命令只覆盖 5 组标准库检查，**不代表**生产或平台能力验收。更换分支后先 `git status --short --branch` 与 `git rev-parse HEAD`，确认工作树和基线。
 
 ### 3.2 提交前（任何改动）
 
@@ -98,7 +98,12 @@ python3.12 -B scripts/check.py
 
 状态以 TASKS 为准；下表只固定每项的目标、要求、验收与当前阻塞，完成后从本表移除并在 STATUS 记录。
 
-### 6.1 在途（2026-12-01 快照，以远端实际分支为准）
+### 6.1 在途（先核对远端）
+
+- #11/#15 已进 main，K093 的 #12 与原生实验的 #13 也已随之进入 main；不重复重放，也不以合并代替平台验收。
+- [#16](https://github.com/xwfe/xeek/pull/16) 是 Apple 重置撤权与另存 receipt 回滚的合成实验跟进，以实际 PR 头为准。证据与已知限制见 [STATUS](../adr/STATUS.md) 的「合成另存双回滚与已知限制」；K106/K107 按 [TASKS](../adr/TASKS.md) 的前置认领。
+
+以下为 #11 合并前的历史验证记录，不是当前待合并清单。
 
 | 项 | 目标 | 要求 | 验收 | 当前状态与阻塞 |
 | --- | --- | --- | --- | --- |

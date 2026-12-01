@@ -1,5 +1,9 @@
 # keex 项目契约
 
+## 接手入口
+
+先读 [HANDOFF](docs/HANDOFF.md) 的目标、约束和验收门禁。从 [TASKS](adr/TASKS.md) 认领有条件开始的任务；结果与限制写入 [STATUS](adr/STATUS.md)，具体证据放在对应任务的证据文件。
+
 ## 产品与语言
 
 - 默认使用简体中文。界面、交互提示、设计稿、实施文档与面向用户的说明均中文优先；协议名、代码标识符、品牌名和用户原始数据不强行翻译。
@@ -36,5 +40,7 @@
 先读 `README.md`、`adr/IMPLEMENTATION_PLAN.md`、`adr/TASKS.md` 和 `adr/REAL_DATA_RULES.md`；客户端选型先读 `adr/0008-nsh-unified-clients.md`；新领域和 Web 另读 `adr/0006-personal-data-vault.md`、`adr/0007-web-vault-client.md`、`adr/PERSONAL_VAULT_SPEC.md`、`adr/PERSONAL_VAULT_PLAN.md`。涉及秘密、授权、联网或跨进程的改动对照 `adr/THREAT_MODEL.md`，能力显示按 `adr/CAPABILITIES.md` 的状态规则。主任务状态只在 TASKS 维护，STATUS 记录进展与历史；每次仅领取明确任务及其依赖，交付代码、测试、证据、限制，并同步状态。不得仅因写了代码就勾选验收。
 
 本仓库只用 `xwfe` 身份提交：仓库级 `user.name=xwfe`，`user.email` 为 xwfe 的 GitHub noreply 地址；不得依赖云端环境默认身份，不改全局 Git 身份。每个独立变更按合理粒度提交。推送窗口、PR 数量与推送前回归门禁见 [docs/HANDOFF.md](docs/HANDOFF.md)；推送、部署和历史改写分别遵守当前授权。
+
+所有 PR 描述与提交信息都要简洁直接，避免冗长密集。
 
 协议兼容性、加密写入、权限、数据迁移由独立审查者复核。新增第三方库要记录许可证、固定版本、维护情况与替换边界。不要未经请求安装工具链、初始化 Git、提交或发布。

@@ -50,8 +50,11 @@ struct PendingCopy {
     path: PathBuf,
     created: bool,
     directories: Vec<PathBuf>,
-    receipt: Option<(PathBuf, Option<Vec<u8>>)>,
+    receipt: Option<(PathBuf, Option<Vec<u8>>, Vec<u8>)>,
 }
+
+// 发布、恢复与副本清理共用锁，避免检查后的引用被另一次回滚删除。
+static RECEIPT_IO: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn atomic_receipt(path: &Path, bytes: &[u8], check: impl Fn() -> Result<(), String>) -> Result<(), String> {
     use std::io::Write;
@@ -77,14 +80,33 @@ fn atomic_receipt(path: &Path, bytes: &[u8], check: impl Fn() -> Result<(), Stri
 
 impl PendingCopy {
     fn cleanup(&mut self) -> Result<(), String> {
+        if self.receipt.is_none() && !self.created && self.directories.is_empty() {
+            return Ok(());
+        }
+        let _guard = RECEIPT_IO.lock().map_err(|_| "SAVE_IO".to_owned())?;
         let mut failed = false;
-        if let Some((path, previous)) = self.receipt.take() {
-            let result = match previous {
-                Some(bytes) => atomic_receipt(&path, &bytes, || Ok(())),
-                None => fs::remove_file(path).or_else(|error| {
-                    if error.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(error) }
-                }).map_err(|_| "SAVE_IO".into()),
-            };
+        if let Some((path, previous, installed)) = self.receipt.take() {
+            let result = (|| {
+                let current = match fs::read(&path) {
+                    Ok(bytes) => Some(bytes),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                    Err(_) => return Err("SAVE_IO".into()),
+                };
+                if current.as_deref() != Some(installed.as_slice()) {
+                    return Ok(());
+                }
+                let missing_copy = previous.as_ref()
+                    .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(bytes).ok())
+                    .and_then(|value| value.get("copy").and_then(|copy| copy.as_str())
+                        .map(|name| path.with_file_name(name)))
+                    .is_some_and(|copy| !copy.is_file());
+                match previous {
+                    Some(bytes) if !missing_copy => atomic_receipt(&path, &bytes, || Ok(())),
+                    _ => fs::remove_file(path).or_else(|error| {
+                        if error.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(error) }
+                    }).map_err(|_| "SAVE_IO".into()),
+                }
+            })();
             failed |= result.is_err();
         }
         if self.created {
@@ -114,16 +136,14 @@ impl PendingCopy {
 
     fn commit(&mut self, permit: &OutputPermit, receipt_path: &Path, receipt: &[u8]) -> Result<(), String> {
         let result = (|| {
+            let _guard = RECEIPT_IO.lock().map_err(|_| "SAVE_IO".to_owned())?;
             let previous = match fs::read(receipt_path) {
                 Ok(bytes) => Some(bytes),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
                 Err(_) => return Err("SAVE_IO".into()),
             };
-            permit.run(|| {
-                self.receipt = Some((receipt_path.to_owned(), previous));
-                Ok(())
-            })?;
             atomic_receipt(receipt_path, receipt, || permit.run(|| Ok(())))?;
+            self.receipt = Some((receipt_path.to_owned(), previous, receipt.to_vec()));
             permit.run(|| Ok(()))
         })();
         if let Err(error) = result {

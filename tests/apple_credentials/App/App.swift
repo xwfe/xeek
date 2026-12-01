@@ -111,9 +111,9 @@ final class MainController: UIViewController {
             return report("reset failed: container=\(Store.container != nil)")
         }
         do {
-            try Store.bumpEpoch()
             for name in ["k008.kdbx", "events.log", "extension-images.txt"] { try? FileManager.default.removeItem(at: container.appendingPathComponent(name)) }
             try FileManager.default.copyItem(at: source, to: target)
+            try Store.bumpEpoch()
             report("reset ok bytes=\((try? Data(contentsOf: target))?.count ?? -1)")
         } catch {
             report("reset failed: \(error)")
