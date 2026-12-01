@@ -190,14 +190,14 @@ python3.12 -B tests/nsh_candidate/inventory.py "$HOME/nsh-k090"
 在仓库根运行（OUT 必须尚不存在）：
 
 ```sh
-PY=/home/ubuntu/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/bin/python3.12
+PY=python3.12
 export PATH="$HOME/.local/node/bin:$PATH"
 L="$HOME/.local/llvm14"
 export LD_LIBRARY_PATH="$L/usr/lib/x86_64-linux-gnu:$L/usr/lib/llvm-14/lib"
 export CC_wasm32_unknown_unknown="$L/usr/lib/llvm-14/bin/clang"
 export AR_wasm32_unknown_unknown="$L/usr/lib/llvm-14/bin/llvm-ar"
 "$PY" -B tests/nsh_candidate/web_build.py
-OUT="$HOME/k090-logs/k093/chrome-new-run"
+OUT="$PWD/tests/nsh_candidate/target/chrome-new-run"
 CHROME=/opt/.devin/chrome/chrome/linux-156.0.8078.47/chrome-linux64/chrome \
   node tests/web_storage/drive-nsh.mjs "$OUT"
 KEEX_NSH_OUTPUTS="$OUT" "$PY" -B tests/nsh_candidate/oracle_check.py
@@ -214,7 +214,7 @@ Web 屏障 arm/wait 返回 `UNSUPPORTED_WEB`。Firefox/Safari/移动 Web、读�
 Web 编译还需要 clang 和 llvm-ar（上游 `website/docs/web.md:77–79`）；没有系统安装时，可仅在用户目录解包 Ubuntu 包，不用 sudo、不改全局环境。本次使用 clang 14.0.0-1ubuntu1.1：
 
 ```sh
-# 在仓库外已有的下载目录执行（例如 $HOME/k090-logs/llvm-debs）。
+# 在仓库外已有的下载目录执行。
 apt-get download clang-14 libclang-cpp14 libllvm14 llvm-14 libclang-common-14-dev libclang1-14
 mkdir -p "$HOME/.local/llvm14"
 for deb in ./*.deb; do dpkg -x "$deb" "$HOME/.local/llvm14"; done
@@ -224,10 +224,9 @@ export CC_wasm32_unknown_unknown="$L/usr/lib/llvm-14/bin/clang"
 export AR_wasm32_unknown_unknown="$L/usr/lib/llvm-14/bin/llvm-ar"
 ```
 
-包名/版本依赖 Ubuntu 发行版，以上不是跨发行版 SDK 安装器；本次实际安装/失败/输出摘要见证据。然后在上游根执行：
+包名/版本依赖 Ubuntu 发行版，以上不是跨发行版 SDK 安装器；本次实际安装/失败/输出摘要见证据。先在 keex 仓库根执行 `export KEEX="$PWD"`，然后在上游根执行：
 
 ```sh
-KEEX=/home/ubuntu/repos/xeek
 cargo build --locked -p nsh-cli
 ./target/debug/nsh test "$KEEX/tests/nsh_candidate/App.tsx" --trace
 ./target/debug/nsh test "$KEEX/tests/nsh_candidate" --trace
