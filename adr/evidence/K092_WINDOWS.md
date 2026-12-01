@@ -167,8 +167,9 @@ Git Bash，工具链环境变量同 K091 Windows 切片：
 
 ```sh
 NSH="$HOME/nsh-k090/target/debug/nsh.exe"
-"$NSH" package "$REPO/tests/nsh_candidate/SecurityApp.tsx" --target windows -o ~/k092-win/default-pkg
-python -X utf8 "$REPO/tests/nsh_candidate/windows_host/build.py" "$NSH" ~/k092-win/host-out --features trace
+OUT="$REPO/tests/nsh_candidate/windows_host/target/repro"
+"$NSH" package "$REPO/tests/nsh_candidate/SecurityApp.tsx" --target windows -o "$OUT/default-pkg"
+python -X utf8 "$REPO/tests/nsh_candidate/windows_host/build.py" "$NSH" "$OUT/host-out" --features trace
 PROBE="$REPO/tests/nsh_candidate/windows_host/probe.ps1"
 probe() { powershell -NoProfile -ExecutionPolicy Bypass -File "$PROBE" "$@"; }
 probe -ProcessId <pid> -Step setup -Search Login   # 窗口须在前台
@@ -182,7 +183,7 @@ NSH_APP_DIR='<标记目录>' <exe>                      # 覆盖对照
 
 ## 12. 截图
 
-截图不入库（没有为它扩大秘密扫描的二进制白名单），本机在 `~/k092-win/shots/`，日志在 `~/k092-win/logs/`。内容只有公开合成数据。
+截图不入库（没有为它扩大秘密扫描的二进制白名单），内容只有公开合成数据；以下保留逐图摘要与 SHA-256，而不依赖某台机器的存储目录。结论见第 2–10 节的默认/实验宿主对照表，复现使用第 11 节的仓库脚本；不将历史截图冒充本轮复测。
 
 | 文件 | SHA-256 |
 | --- | --- |

@@ -1,6 +1,6 @@
 use std::{
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU32, Ordering},
         Arc,
@@ -38,6 +38,7 @@ pub fn host_revoke() {
     host_generation().fetch_add(1, Ordering::SeqCst);
 }
 
+#[derive(Clone)]
 struct OutputPermit {
     generation: Arc<AtomicU32>,
     epoch: u32,
@@ -45,7 +46,90 @@ struct OutputPermit {
     revocation: u32,
 }
 
+struct PendingCopy {
+    path: PathBuf,
+    created: bool,
+    directories: Vec<PathBuf>,
+}
+
+impl PendingCopy {
+    fn cleanup(&mut self) -> Result<(), String> {
+        let mut failed = false;
+        if self.created {
+            if let Err(error) = fs::remove_file(&self.path) {
+                failed |= error.kind() != std::io::ErrorKind::NotFound;
+            }
+            self.created = false;
+        }
+        for directory in self.directories.drain(..).rev() {
+            if let Err(error) = fs::remove_dir(directory) {
+                failed |= error.kind() != std::io::ErrorKind::NotFound;
+            }
+        }
+        if failed { Err("SAVE_IO".into()) } else { Ok(()) }
+    }
+
+    fn discard(mut self) -> Result<(), String> {
+        self.cleanup()
+    }
+
+    fn commit(mut self, permit: &OutputPermit, receipt_path: &Path, receipt: &[u8]) -> Result<(), String> {
+        if let Err(error) = permit.run(|| fs::write(receipt_path, receipt).map_err(|_| "SAVE_IO".into())) {
+            self.cleanup()?;
+            return Err(error);
+        }
+        self.created = false;
+        self.directories.clear();
+        Ok(())
+    }
+}
+
+impl Drop for PendingCopy {
+    fn drop(&mut self) {
+        let _ = self.cleanup();
+    }
+}
+
 impl OutputPermit {
+    fn write_copy(
+        &self,
+        copy: &Path,
+        bytes: &[u8],
+        prepare: impl FnOnce() -> std::io::Result<()>,
+    ) -> Result<PendingCopy, String> {
+        use std::io::Write;
+        let mut pending = PendingCopy { path: copy.to_owned(), created: false, directories: Vec::new() };
+        let result = (|| {
+            let mut missing = Vec::new();
+            let mut directory = copy.parent().ok_or("SAVE_IO")?;
+            while !directory.is_dir() {
+                missing.push(directory.to_owned());
+                directory = directory.parent().ok_or("SAVE_IO")?;
+            }
+            for directory in missing.into_iter().rev() {
+                self.run(|| match fs::create_dir(&directory) {
+                    Ok(()) => { pending.directories.push(directory); Ok(()) }
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && directory.is_dir() => Ok(()),
+                    Err(_) => Err("SAVE_IO".into()),
+                })?;
+            }
+            self.run(|| prepare().map_err(|_| "SAVE_IO".into()))?;
+            let mut file = self.run(|| fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(copy)
+                .map_err(|_| "SAVE_IO".into()))?;
+            pending.created = true;
+            self.run(|| file.write_all(bytes).map_err(|_| "SAVE_IO".into()))?;
+            self.run(|| Ok(()))
+        })();
+        if let Err(error) = result {
+            pending.cleanup()?;
+            return Err(error);
+        }
+        Ok(pending)
+    }
+
     fn run<T>(&self, write: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
         if self.generation.load(Ordering::SeqCst) != self.epoch
             || self.host.load(Ordering::SeqCst) != self.revocation
@@ -336,32 +420,40 @@ impl VaultSession {
             revocation: s.host_revocation,
         });
         let output_ticket = ticket.clone();
-        let copy = blocking(move || permit.run(|| -> Result<String, String> {
-            use std::io::Write;
-            fs::create_dir_all(&dir).map_err(|_| "SAVE_IO")?;
+        let writer = permit.clone();
+        let receipt_path = dir.join(format!("receipt-{sample}.json"));
+        let prepared = blocking(move || {
             let stamp = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_err(|_| "CLOCK")?
                 .as_nanos();
             let name = format!("copy-{}-{stamp}.kdbx", output_ticket.binding);
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(dir.join(&name))
-                .map_err(|_| "SAVE_IO")?;
-            file.write_all(&bytes).map_err(|_| "SAVE_IO")?;
             let receipt = serde_json::json!({"copy": name, "entry": edited, "sample": sample});
-            fs::write(
-                dir.join(format!("receipt-{sample}.json")),
-                receipt.to_string(),
-            )
-            .map_err(|_| "SAVE_IO")?;
-            Ok(name)
-        }))
+            let pending = writer.write_copy(
+                &dir.join(&name),
+                &bytes,
+                || Ok(()),
+            )?;
+            Ok::<_, String>((name, receipt.to_string(), pending))
+        })
         .await
         .map_err(|_| "WORKER_FAILED")?;
-        this.with_mut(|s| s.accept(&ticket, vault))?;
-        copy
+        let accepted = this.with_mut(|s| s.accept(&ticket, vault));
+        let (name, receipt, pending) = match prepared {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                accepted?;
+                return Err(error);
+            }
+        };
+        if let Err(error) = accepted {
+            blocking(move || pending.discard()).await.map_err(|_| "WORKER_FAILED")??;
+            return Err(error);
+        }
+        blocking(move || pending.commit(&permit, &receipt_path, receipt.as_bytes()))
+            .await
+            .map_err(|_| "WORKER_FAILED")??;
+        Ok(name)
     }
 
     /// 仅实验：后台交付屏障不阻塞 UI 线程。

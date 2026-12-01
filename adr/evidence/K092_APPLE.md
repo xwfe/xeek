@@ -164,7 +164,7 @@ headless 通过不代表原生行为；第 2–5 节的表格全部来自原生�
 ```sh
 export PATH=/opt/homebrew/opt/rustup/bin:$PATH RUSTUP_TOOLCHAIN=stable-aarch64-apple-darwin
 export CARGO_TARGET_DIR="$HOME/nsh-k090/target" NSH="$HOME/nsh-k090/target/debug/nsh"
-cd "$REPO/tests/nsh_candidate" && OUT="$HOME/k092-apple/out"
+cd "$REPO/tests/nsh_candidate" && OUT="$PWD/macos_host/target/repro"
 
 # macOS：默认包、实验宿主、逐事件探针（终端需要“辅助功能”权限）
 "$NSH" package "$PWD/SecurityApp.tsx" --target macos --out "$OUT/macos-default"
@@ -183,4 +183,4 @@ xcrun simctl install booted "$OUT/ios-host/keex 宿主实验.app"
 xcrun simctl launch --console-pty booted dev.keex.nshcandidate.host
 ```
 
-本机日志在 `~/k092-apple/logs/`，截图在 `~/k092-apple/shots/`，应用包在 `~/k092-apple/out/`，均不入库。
+日志、截图、应用包不入库；仓库保留第 2–7 节的逐项对照结果。例如 Mission Control 两种宿主均未撤权，另一窗口成为 key 时只有实验宿主撤权；这不是全部事件通过。复现入口为本节的 `tests/nsh_candidate/macos_host/build.py`、`probe.py` 和 `ios_host/build.py`，不依赖某台机器上的历史日志目录，也不将这些历史结果冒充本轮 Apple 复测。

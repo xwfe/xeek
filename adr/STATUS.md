@@ -4,9 +4,9 @@
 
 新增共享 Rust 页面 URL 专用入口及长度感知 C ABI；Apple `.URL` 的候选列表和取值复核均走新入口，`.domain` 与现有纯 origin 语义保持不变。页面原文先拒绝任意位置的原始空白、控制字符和反斜杠；百分号仅在 authority 中拒绝，path/query/fragment 允许百分号。authority 边界由既有 `https_host` 从原文 `https://` 后取到首个 `/`、`?` 或 `#`，不依赖解析后结果；复用既有 https/主机/端口/userinfo/IDN 策略，再提取来源匹配。路径、查询和片段不参与主机匹配。C ABI 保留 NUL 原文供 Rust 拒绝，旧 origin 入口尾部 NUL 行为未在本次扩大修改。
 
-d26217b 后续单独调整百分号范围，先记录新接受用例修复前失败，保留其它拒绝用例并补编码主机/分隔符反例。后续最终头全量门禁及重建 APK 后 keex35 完整 30 项 probe 实际结果见 `/home/ubuntu/k090-logs/pr13-page-percent/`，不以旧头结果替代。
+d26217b 后续单独调整百分号范围，先记录新接受用例修复前失败（2 通过、1 失败），保留其它拒绝用例并补编码主机/分隔符反例。a29f1b3 复跑默认 Rust 9/9、passkey 17/17、NSH 59/59、Android JVM 4+13+3、重建 APK 后 keex35 probe 30/30，三个系统服务设置恢复一致，不以旧头结果替代。
 
-新增 Rust/ABI 红绿回归，因触及 Android 共用核心，本轮门禁包含重建 APK 和 keex35 完整 30 项 probe；实际执行结果随本轮提交交付，日志在 `/home/ubuntu/k090-logs/pr13-page-url/`，不沿用旧 APK 结论。Swift 编译和 e0f029f 的 iOS 模拟器回环访问均未验证，Rust 目标检查不能代替它们；K007/K008 仍 DOING，生产 writer 与真机/发行签名闸门不变。详见 [K007](evidence/K007.md) 与 [K008](evidence/K008.md)。
+新增 Rust/ABI 红绿回归，d26217b 的默认 Rust 9/9、passkey 17/17、NSH 59/59、重建 APK 后 keex35 probe 30/30，不沿用旧 APK 结论。后续打包符号链接与副本撤权修复、红例摘要和仓库根复现命令见 [PR13_OUTPUT_REVIEW](evidence/PR13_OUTPUT_REVIEW.md)。Swift 编译和 e0f029f 的 iOS 模拟器回环访问均未验证，Rust 目标检查不能代替它们；K007/K008 仍 DOING，生产 writer 与真机/发行签名闸门不变。详见 [K007](evidence/K007.md) 与 [K008](evidence/K008.md)。
 
 ## 2026-11-29：金融与全资料提醒专项
 
@@ -14,7 +14,7 @@ d26217b 后续单独调整百分号范围，先记录新接受用例修复前失
 
 本机浏览器 MCP 因启动 npx 失败不可用，现有项目未安装 Playwright；未安装新依赖。静态基线、JS 语法、依赖图检查与已有合成领域契约可复跑；实际桌面/手机渲染、读屏、系统通知和外部渠道投递仍待验证。详见专项计划的反例和 K099/K100/K105 验收。
 
-更新：2026-11-21。每项任务的状态以 [TASKS.md](TASKS.md) 顶部状态表为准；本页说明做到哪、卡在哪，并保留各批工作的原始记录。
+更新：2026-11-22。每项任务的状态以 [TASKS.md](TASKS.md) 顶部状态表为准；本页说明做到哪、卡在哪，并保留各批工作的原始记录。
 
 ## 现在在哪
 
@@ -38,6 +38,10 @@ d26217b 后续单独调整百分号范围，先记录新接受用例修复前失
 - **K092 Android 模拟器切片：** NSH 默认宿主在 API 35 模拟器上进入最近任务不撤权（旧票据仍可读字段），任务卡片露出条目标题；清单带 `INTERNET` 且允许备份。实验宿主加 `FLAG_SECURE`、空 grants、无权限清单、禁备份和 `keex.revoke` 后，同一界面包对照撤权。撤权事件仍经 JS，Kotlin 直调 Rust 未做；开发宿主 13 项自动测试中 1 项因驱动不支持 `setLifecycle` 未验证。仅模拟器、debug 签名，K092 仍 TODO，见 [K092_ANDROID](evidence/K092_ANDROID.md)。
 
 - **K092 独立准备：** Linux-headless 注入生命周期撤销 Rust 会话、确定性交付屏障、私有 MemoryClipboard 版本/到期策略已测；Rust 私有哨兵不进入原始 trace/普通 Storage/输出元数据。但 masked TSX 输入的原始 trace 已复现明文负控制，尚未解决。前置 K091 未完成，K092 仍 TODO，不能标 DONE；四端与签名未验收，见 [K092](evidence/K092.md)。
+
+- **Linux 全量 Python 回归：** 生成器固定 gzip 头部 OS 字节后，原 11 项 Linux 失败剩 1 项（缺 Dart SDK，属 kdbx.dart 候选对照，不安装）。样本字节与样本摘要未改；清单来源登记的修订和守卫测试变更见 [K002_GZIP](evidence/K002_GZIP.md)，待独立复核与 macOS 复跑。K002 保持 REVIEW。
+
+- **K003 合并持久化独立准备：** 已同步 K091 规模桥接基线；原版与八补丁联合 `_merge` 均复现“旧目的快照丢失、源附件未应用”，保存新副本/重开/再另存后由独立 oracle 确认。联合构建及原 16 项 API 测试通过，但合并会把追加历史倒序且写入文件。全量 Python 回归在本 Linux 环境未通过（缺 KeePassXC CLI、生成器环境/哈希差异），未刷新样本或豁免失败。K003 仍 DOING，生产合并/写入关闭，见 [K003](evidence/K003.md)。
 
 - **K091 规模桥接：** 1k/10k 固定合成库已接入真实 TSX→Rust 分页/搜索/编辑新副本，三份输出交原 oracle；切库撤销旧 ticket，记录核心/桥接/渲染提交与可观察延迟。仅 Linux-headless，保持 DOING，不计四端，不解禁 writer；见 [K091](evidence/K091.md)。
 
@@ -66,6 +70,12 @@ d26217b 后续单独调整百分号范围，先记录新接受用例修复前失
 | iOS 仍暂停 | 缺平台组件和可连真机；K008/K092 无证据将阻塞 GN | 保留既有暂停决定与资源缺口，不自动安装或宣称完成；具备执行条件后按原授权范围续接 |
 
 ## 历史记录
+
+### 2026-11-21：K003 官方 KeePass 独立准备
+
+固定 KeePass/KPScript 2.62 并核对官网 SHA-256，以 apt-get download + dpkg -x 用户级 Mono/Xvfb 跑通官方新建→补丁 Rust 编辑→官方重开再编辑；新增 3 份登记过的 L0 样本，不刷新旧 90 份。原 oracle 两腿各报两项根组三态 `Null`/`null` 表示差异，未放宽全局比较器；官方重开断言 nullable 语义不变，原始差异及自编辑控制单列，不能称严格零差异。原版 `_merge` 四项诊断复现空历史时旧快照缺失和附件不应用，并区分当前条目同时间冲突报错与历史同时间警告。详见 [K003 追加证据](evidence/K003.md)。
+
+K003 保持 DOING；K002/K069 尚未 DONE。官方富功能/KeeAgent、手机客户端、补丁与合并联合验证及旧格式写回仍缺；写入闸门保持关闭，不代表四端、GN 或生产 writer 通过。
 
 ### 2026-11-21：K091 Linux-headless 纵向切片
 

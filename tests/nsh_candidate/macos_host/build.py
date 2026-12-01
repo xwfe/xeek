@@ -7,7 +7,10 @@
 import pathlib, plistlib, shutil, subprocess, sys
 
 here = pathlib.Path(__file__).resolve().parent
-source, output = (pathlib.Path(path).resolve() for path in sys.argv[1:3])
+source, output = (pathlib.Path(path) for path in sys.argv[1:3])
+if output.is_symlink():
+    raise SystemExit("输出目录不能是符号链接")
+source, output = source.resolve(), output.resolve()
 if source == output or source in output.parents or output in source.parents:
     raise SystemExit("输入和输出目录不能重叠")
 mode = sys.argv[3] if len(sys.argv) > 3 else "both"

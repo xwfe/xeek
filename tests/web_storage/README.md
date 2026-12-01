@@ -31,7 +31,7 @@ open -a Safari "http://127.0.0.1:47110/index.html?auto=safari&cap=512"
 在仓库根使用指定 Python 3.12 构建，先设置用户级 LLVM 的 CC/AR/LD_LIBRARY_PATH，完整命令见 [NSH 实验 README](../nsh_candidate/README.md#k093-web-chrome-切片复现) 与 [K093 证据](../../adr/evidence/K093.md)。本目录已有锁定的 Playwright 依赖；不需要额外下载 Playwright 浏览器，CHROME 指向实际 Chrome 二进制。
 
 ```sh
-PY=/home/ubuntu/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/bin/python3.12
+PY=python3.12
 export PATH="$HOME/.local/node/bin:$PATH"
 "$PY" -B tests/nsh_candidate/web_build.py
 OUT="$HOME/k090-logs/k093/chrome-new-run"  # 必须尚不存在
