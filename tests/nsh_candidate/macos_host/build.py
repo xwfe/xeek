@@ -13,6 +13,11 @@ if output.is_symlink():
 source, output = source.resolve(), output.resolve()
 if source == output or source in output.parents or output in source.parents:
     raise SystemExit("输入和输出目录不能重叠")
+marker = output / ".keex-macos-host"
+if output.exists() and (not output.is_dir() or (any(output.iterdir()) and (
+        output.suffix != ".app" or marker.is_symlink() or not marker.is_file()
+        or marker.read_text(encoding="utf-8") != "keex-macos-host-v1\n"))):
+    raise SystemExit("非空输出目录不是本脚本产出的应用包")
 mode = sys.argv[3] if len(sys.argv) > 3 else "both"
 features = {"both": "js-revoke,direct-revoke", "js": "js-revoke", "direct": "direct-revoke"}[mode]
 
@@ -38,4 +43,5 @@ with open(contents / "Info.plist", "wb") as file:
         "NSHighResolutionCapable": True,
         "NSPrincipalClass": "NSApplication",
     }, file)
+marker.write_text("keex-macos-host-v1\n", encoding="utf-8")
 subprocess.run(["codesign", "--force", "--sign", "-", str(output)], check=True)

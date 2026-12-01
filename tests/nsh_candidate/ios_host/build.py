@@ -12,6 +12,11 @@ if output.is_symlink():
 source, output = source.resolve(), output.resolve()
 if source == output or source in output.parents or output in source.parents:
     raise SystemExit("输入和输出目录不能重叠")
+marker = output / ".keex-ios-host"
+if output.exists() and (not output.is_dir() or (any(output.iterdir()) and (
+        output.suffix != ".app" or marker.is_symlink() or not marker.is_file()
+        or marker.read_text(encoding="utf-8") != "keex-ios-host-v1\n"))):
+    raise SystemExit("非空输出目录不是本脚本产出的应用包")
 target = "aarch64-apple-ios-sim"
 
 subprocess.run(["cargo", "build", "--release", "--locked", "--target", target,
@@ -33,4 +38,5 @@ info.update({
 })
 with open(output / "Info.plist", "wb") as file:
     plistlib.dump(info, file)
+marker.write_text("keex-ios-host-v1\n", encoding="utf-8")
 subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none", str(output)], check=True)
