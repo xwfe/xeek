@@ -53,7 +53,7 @@ struct PendingCopy {
     receipt: Option<(PathBuf, Option<Vec<u8>>, Vec<u8>)>,
 }
 
-// 发布与回滚共用锁，使内容归属检查和恢复不可被另一次提交穿插。
+// 发布、恢复与副本清理共用锁，避免检查后的引用被另一次回滚删除。
 static RECEIPT_IO: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn atomic_receipt(path: &Path, bytes: &[u8], check: impl Fn() -> Result<(), String>) -> Result<(), String> {
@@ -80,10 +80,13 @@ fn atomic_receipt(path: &Path, bytes: &[u8], check: impl Fn() -> Result<(), Stri
 
 impl PendingCopy {
     fn cleanup(&mut self) -> Result<(), String> {
+        if self.receipt.is_none() && !self.created && self.directories.is_empty() {
+            return Ok(());
+        }
+        let _guard = RECEIPT_IO.lock().map_err(|_| "SAVE_IO".to_owned())?;
         let mut failed = false;
         if let Some((path, previous, installed)) = self.receipt.take() {
             let result = (|| {
-                let _guard = RECEIPT_IO.lock().map_err(|_| "SAVE_IO".to_owned())?;
                 let current = match fs::read(&path) {
                     Ok(bytes) => Some(bytes),
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -92,9 +95,14 @@ impl PendingCopy {
                 if current.as_deref() != Some(installed.as_slice()) {
                     return Ok(());
                 }
+                let missing_copy = previous.as_ref()
+                    .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(bytes).ok())
+                    .and_then(|value| value.get("copy").and_then(|copy| copy.as_str())
+                        .map(|name| path.with_file_name(name)))
+                    .is_some_and(|copy| !copy.is_file());
                 match previous {
-                    Some(bytes) => atomic_receipt(&path, &bytes, || Ok(())),
-                    None => fs::remove_file(path).or_else(|error| {
+                    Some(bytes) if !missing_copy => atomic_receipt(&path, &bytes, || Ok(())),
+                    _ => fs::remove_file(path).or_else(|error| {
                         if error.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(error) }
                     }).map_err(|_| "SAVE_IO".into()),
                 }
