@@ -5,6 +5,28 @@ use std::time::Instant;
 const PASSWORD: &str = "keex-synthetic-V41-VAULT";
 
 #[test]
+fn rollback_failure_preserves_stale_error_and_unrelated_files() {
+    let session = VaultSession::new();
+    let permit = OutputPermit {
+        generation: session.generation.clone(), epoch: session.epoch,
+        host: host_generation(), revocation: host_revocation(),
+    };
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+        "target/test-rollback-{}-{}", std::process::id(), session.binding
+    ));
+    let copy = root.join("new/copy.kdbx");
+    let mut pending = permit.write_copy(&copy, b"synthetic copy", || Ok(())).unwrap();
+    let sentinel = root.join("new/sentinel.txt");
+    fs::write(&sentinel, b"unrelated").unwrap();
+    host_revoke();
+    let result = pending.commit(&permit, &root.join("receipt.json"), b"receipt");
+    assert!(!copy.exists());
+    assert_eq!(fs::read(&sentinel).unwrap(), b"unrelated");
+    fs::remove_dir_all(&root).unwrap();
+    assert_eq!(result, Err("STALE_SESSION".into()));
+}
+
+#[test]
 fn receipt_written_before_host_revocation_is_not_delivered() {
     for old_receipt in [None, Some(b"original receipt".as_slice())] {
         let session = VaultSession::new();

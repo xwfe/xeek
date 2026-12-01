@@ -83,6 +83,13 @@ impl PendingCopy {
         self.cleanup()
     }
 
+    fn rollback(&mut self, error: String) -> String {
+        if self.cleanup().is_err() {
+            eprintln!("save-copy rollback failed: SAVE_IO");
+        }
+        error
+    }
+
     fn commit(&mut self, permit: &OutputPermit, receipt_path: &Path, receipt: &[u8]) -> Result<(), String> {
         let result = (|| {
             let previous = match fs::read(receipt_path) {
@@ -98,8 +105,7 @@ impl PendingCopy {
             permit.run(|| Ok(()))
         })();
         if let Err(error) = result {
-            self.cleanup()?;
-            return Err(error);
+            return Err(self.rollback(error));
         }
         Ok(())
     }
@@ -153,8 +159,7 @@ impl OutputPermit {
             self.run(|| Ok(()))
         })();
         if let Err(error) = result {
-            pending.cleanup()?;
-            return Err(error);
+            return Err(pending.rollback(error));
         }
         Ok(pending)
     }
@@ -476,7 +481,8 @@ impl VaultSession {
             }
         };
         if let Err(error) = accepted {
-            blocking(move || pending.discard()).await.map_err(|_| "WORKER_FAILED")??;
+            let error = blocking(move || { let mut pending = pending; pending.rollback(error) })
+                .await.map_err(|_| "WORKER_FAILED")?;
             return Err(error);
         }
         let writer = permit.clone();
@@ -489,7 +495,7 @@ impl VaultSession {
             .map_err(|_| "WORKER_FAILED")??;
         let delivered = this.with(|s| s.check(&ticket)).and_then(|_| pending.finish(&permit));
         if let Err(error) = delivered {
-            blocking(move || pending.discard()).await.map_err(|_| "WORKER_FAILED")??;
+            let error = blocking(move || pending.rollback(error)).await.map_err(|_| "WORKER_FAILED")?;
             return Err(error);
         }
         Ok(name)
