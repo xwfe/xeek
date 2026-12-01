@@ -5,6 +5,51 @@ use std::time::Instant;
 const PASSWORD: &str = "keex-synthetic-V41-VAULT";
 
 #[test]
+fn older_copy_rollback_preserves_newer_committed_receipt() {
+    for old_receipt in [None, Some(b"original receipt".as_slice())] {
+    for later_receipt in [None, Some(b"".as_slice()), Some(b"second receipt".as_slice())] {
+        let session = VaultSession::new();
+        let permit = OutputPermit {
+            generation: session.generation.clone(), epoch: session.epoch,
+            host: host_generation(), revocation: host_revocation(),
+        };
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "target/test-overlap-{}-{}", std::process::id(), session.binding
+        ));
+        fs::create_dir_all(&root).unwrap();
+        let receipt = root.join("receipt-baseline.json");
+        if let Some(bytes) = old_receipt { fs::write(&receipt, bytes).unwrap(); }
+        let first_copy = root.join("first.kdbx");
+        let mut first = permit.write_copy(&first_copy, b"first", || Ok(())).unwrap();
+        let gate = Arc::new(DeliveryGate::default());
+        let worker_gate = gate.clone();
+        let worker_permit = permit.clone();
+        let worker_receipt = receipt.clone();
+        let worker = std::thread::spawn(move || {
+            first.commit(&worker_permit, &worker_receipt, b"first receipt").unwrap();
+            worker_gate.pause();
+            first.finish(&worker_permit)
+        });
+        gate.wait_entered().unwrap();
+        let second_copy = root.join("second.kdbx");
+        if let Some(bytes) = later_receipt {
+            let mut second = permit.write_copy(&second_copy, b"second", || Ok(())).unwrap();
+            second.commit(&permit, &receipt, bytes).unwrap();
+            second.finish(&permit).unwrap();
+        } else {
+            fs::remove_file(&receipt).unwrap();
+        }
+        host_revoke();
+        gate.release();
+        assert_eq!(worker.join().unwrap(), Err("STALE_SESSION".into()));
+        let state = (first_copy.exists(), second_copy.exists(), fs::read(&receipt).ok());
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(state, (false, later_receipt.is_some(), later_receipt.map(<[u8]>::to_vec)));
+    }
+    }
+}
+
+#[test]
 fn atomic_receipt_rejects_before_rename_without_partial_output() {
     let session = VaultSession::new();
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
