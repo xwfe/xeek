@@ -4,7 +4,7 @@
 用法：build.py <nsh 产出的 .app> <输出 .app> [both|js|direct]
 第三个参数选撤权通路：both（默认）原生通知里先直调 Rust 再发 keex.revoke；js 只发 keex.revoke；direct 只直调 Rust。
 """
-import pathlib, plistlib, shutil, subprocess, sys
+import json, pathlib, plistlib, shutil, subprocess, sys
 
 here = pathlib.Path(__file__).resolve().parent
 source, output = (pathlib.Path(path) for path in sys.argv[1:3])
@@ -21,13 +21,19 @@ if output.exists() and (not output.is_dir() or (any(output.iterdir()) and (
 mode = sys.argv[3] if len(sys.argv) > 3 else "both"
 features = {"both": "js-revoke,direct-revoke", "js": "js-revoke", "direct": "direct-revoke"}[mode]
 
-subprocess.run(["cargo", "build", "--release", "--locked", "--no-default-features", "--features", features,
-                "--manifest-path", str(here / "Cargo.toml")], check=True)
+build = subprocess.run(["cargo", "build", "--release", "--locked", "--no-default-features", "--features", features,
+                "--message-format=json-render-diagnostics", "--manifest-path", str(here / "Cargo.toml")],
+                check=True, stdout=subprocess.PIPE, text=True)
+executables = [pathlib.Path(message["executable"]) for line in build.stdout.splitlines()
+               if (message := json.loads(line)).get("reason") == "compiler-artifact"
+               and message.get("target", {}).get("name") == "keex-macos-host" and message.get("executable")]
+if len(executables) != 1:
+    raise SystemExit("构建未返回唯一的宿主可执行文件")
 if output.exists():
     shutil.rmtree(output)
 contents = output / "Contents"
 (contents / "MacOS").mkdir(parents=True)
-shutil.copy2(here / "target/release/keex-macos-host", contents / "MacOS/keex-host")
+shutil.copy2(executables[0], contents / "MacOS/keex-host")
 shutil.copytree(source / "Contents/Resources/nsh", contents / "Resources/nsh")
 with open(contents / "Info.plist", "wb") as file:
     plistlib.dump({

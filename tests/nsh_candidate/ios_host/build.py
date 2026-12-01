@@ -3,7 +3,7 @@
 
 用法：build.py <nsh 产出的 .app> <输出 .app>
 """
-import os, pathlib, plistlib, shutil, subprocess, sys
+import json, os, pathlib, plistlib, shutil, subprocess, sys
 
 here = pathlib.Path(__file__).resolve().parent
 source, output = (pathlib.Path(path) for path in sys.argv[1:3])
@@ -19,13 +19,20 @@ if output.exists() and (not output.is_dir() or (any(output.iterdir()) and (
     raise SystemExit("非空输出目录不是本脚本产出的应用包")
 target = "aarch64-apple-ios-sim"
 
-subprocess.run(["cargo", "build", "--release", "--locked", "--target", target,
+build = subprocess.run(["cargo", "build", "--release", "--locked", "--target", target,
+                "--message-format=json-render-diagnostics",
                 "--manifest-path", str(here / "Cargo.toml")],
-               check=True, env={**os.environ, "IPHONEOS_DEPLOYMENT_TARGET": "15.0"})
+               check=True, stdout=subprocess.PIPE, text=True,
+               env={**os.environ, "IPHONEOS_DEPLOYMENT_TARGET": "15.0"})
+executables = [pathlib.Path(message["executable"]) for line in build.stdout.splitlines()
+               if (message := json.loads(line)).get("reason") == "compiler-artifact"
+               and message.get("target", {}).get("name") == "keex-ios-host" and message.get("executable")]
+if len(executables) != 1:
+    raise SystemExit("构建未返回唯一的宿主可执行文件")
 if output.exists():
     shutil.rmtree(output)
 output.mkdir(parents=True)
-shutil.copy2(here / "target" / target / "release/keex-ios-host", output / "keex-host")
+shutil.copy2(executables[0], output / "keex-host")
 shutil.copytree(source / "nsh", output / "nsh")
 with open(source / "Info.plist", "rb") as file:
     info = plistlib.load(file)
