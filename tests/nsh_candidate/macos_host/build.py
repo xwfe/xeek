@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""把 `nsh package --target macos` 产物里的界面资源装进 keex 的 macOS 实验宿主（ad hoc 签名，不是发行包）。
+
+用法：build.py <nsh 产出的 .app> <输出 .app> [both|js|direct]
+第三个参数选撤权通路：both（默认）原生通知里先直调 Rust 再发 keex.revoke；js 只发 keex.revoke；direct 只直调 Rust。
+"""
+import pathlib, plistlib, shutil, subprocess, sys
+
+here = pathlib.Path(__file__).resolve().parent
+source, output = (pathlib.Path(path).resolve() for path in sys.argv[1:3])
+if source == output or source in output.parents or output in source.parents:
+    raise SystemExit("输入和输出目录不能重叠")
+mode = sys.argv[3] if len(sys.argv) > 3 else "both"
+features = {"both": "js-revoke,direct-revoke", "js": "js-revoke", "direct": "direct-revoke"}[mode]
+
+subprocess.run(["cargo", "build", "--release", "--locked", "--no-default-features", "--features", features,
+                "--manifest-path", str(here / "Cargo.toml")], check=True)
+if output.exists():
+    shutil.rmtree(output)
+contents = output / "Contents"
+(contents / "MacOS").mkdir(parents=True)
+shutil.copy2(here / "target/release/keex-macos-host", contents / "MacOS/keex-host")
+shutil.copytree(source / "Contents/Resources/nsh", contents / "Resources/nsh")
+with open(contents / "Info.plist", "wb") as file:
+    plistlib.dump({
+        "CFBundleDevelopmentRegion": "zh-Hans",
+        "CFBundleExecutable": "keex-host",
+        "CFBundleIdentifier": "dev.keex.nshcandidate.host",
+        "CFBundleName": "keex 宿主实验",
+        "CFBundleDisplayName": "keex 宿主实验",
+        "CFBundlePackageType": "APPL",
+        "CFBundleShortVersionString": "0.0.1",
+        "CFBundleVersion": "1",
+        "LSMinimumSystemVersion": "14.0",
+        "NSHighResolutionCapable": True,
+        "NSPrincipalClass": "NSApplication",
+    }, file)
+subprocess.run(["codesign", "--force", "--sign", "-", str(output)], check=True)

@@ -1,0 +1,6 @@
+.gradle/
+build/
+*/build/
+local.properties
+provider/src/main/jniLibs/
+provider/src/main/assets/

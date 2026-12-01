@@ -20,6 +20,7 @@
 | [Rust 保留补丁](rust_preservation/README.md) | 应用隔离补丁，验证图标、历史、附件、未知内容及参考客户端往返。需要按锁准备 Cargo 依赖，部分比较需要 KeePassXC CLI。 |
 | [WASM 核心](wasm_core/README.md) | 构建既有 Rust 补丁核心与浏览器探针。当前脚本含 macOS arm64 工具链及 Darwin NDK 路径。 |
 | [浏览器存储与 WebDAV](web_storage/README.md) | Playwright 存储、文件与同步实验。完整实验含 macOS 磁盘写满和 Apache 路径，Safari 和用户授权文件写回走手动入口。 |
+| [Android 自动填充与凭据提供](android_credentials/README.md) | K007：Kotlin 填充服务和凭据提供服务（密码与通行密钥样例）直调 Rust 核心的合成实验与模拟器实测脚本。需要 Android SDK、Gradle 和模拟器，见 [K007 证据](../adr/evidence/K007.md)。 |
 | [原生桥接](mobile/README.md) | Android Kotlin 与 iOS Swift 调用 Rust 的既有实验。设备、SDK 和签名条件见该入口及 [K004 证据](../adr/evidence/K004.md)。 |
 
 Linux 基线只覆盖其列出的静态与契约检查。候选写入、全量 oracle、系统凭据、浏览器与原生专项按实际平台和运行结果记录。NSH 验证从 [K090](../adr/0008-nsh-unified-clients.md) 开始，沿用 TASKS 的状态与验收要求。

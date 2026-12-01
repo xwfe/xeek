@@ -14,6 +14,48 @@ use nsh_core::prelude::*;
 use crate::controls::{ClipboardPolicy, DeliveryGate};
 use crate::{fixture, PageResult, Summary, Ticket, BUDGET, LIMIT, NEXT_BINDING, SENTINEL};
 
+// 宿主撤权代数。测试里按线程隔离，避免并行用例互相撤权。
+#[cfg(not(test))]
+static HOST_REVOCATION: std::sync::LazyLock<Arc<AtomicU32>> =
+    std::sync::LazyLock::new(|| Arc::new(AtomicU32::new(0)));
+#[cfg(test)]
+thread_local!(static HOST_REVOCATION: Arc<AtomicU32> = Arc::new(AtomicU32::new(0)));
+
+fn host_generation() -> Arc<AtomicU32> {
+    #[cfg(not(test))]
+    return HOST_REVOCATION.clone();
+    #[cfg(test)]
+    HOST_REVOCATION.with(Arc::clone)
+}
+
+fn host_revocation() -> u32 {
+    host_generation().load(Ordering::SeqCst)
+}
+
+/// 宿主原生线程直接撤权（K092 Windows 最小实验）：不经 JS，此前发出的票据全部失效。
+/// 只让后续校验失败；已解密的库要等下一次操作或 `lock` 才丢弃，界面状态也不会自己更新。
+pub fn host_revoke() {
+    host_generation().fetch_add(1, Ordering::SeqCst);
+}
+
+struct OutputPermit {
+    generation: Arc<AtomicU32>,
+    epoch: u32,
+    host: Arc<AtomicU32>,
+    revocation: u32,
+}
+
+impl OutputPermit {
+    fn run<T>(&self, write: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+        if self.generation.load(Ordering::SeqCst) != self.epoch
+            || self.host.load(Ordering::SeqCst) != self.revocation
+        {
+            return Err("STALE_SESSION".into());
+        }
+        write()
+    }
+}
+
 #[class]
 /// 仅连接固定 L0 样本的合成会话。
 pub struct VaultSession {
@@ -22,6 +64,7 @@ pub struct VaultSession {
     vault: Option<Vault>,
     edited: Option<String>,
     generation: Arc<AtomicU32>,
+    host_revocation: u32,
     sample: String,
     clipboard: ClipboardPolicy,
     barrier: Option<(String, Arc<DeliveryGate>)>,
@@ -30,7 +73,10 @@ pub struct VaultSession {
 
 impl VaultSession {
     fn check(&self, ticket: &Ticket) -> Result<(), String> {
-        if self.binding != ticket.binding || self.epoch != ticket.epoch {
+        if self.binding != ticket.binding
+            || self.epoch != ticket.epoch
+            || self.host_revocation != host_revocation()
+        {
             return Err("STALE_SESSION".into());
         }
         if !self.active {
@@ -86,6 +132,7 @@ impl VaultSession {
             vault: None,
             edited: None,
             generation: Arc::new(AtomicU32::new(0)),
+            host_revocation: host_revocation(),
             sample: "baseline".into(),
             clipboard: ClipboardPolicy::default(),
             barrier: None,
@@ -100,6 +147,7 @@ impl VaultSession {
             .checked_add(1)
             .expect("synthetic epoch exhausted");
         self.generation.store(self.epoch, Ordering::SeqCst);
+        self.host_revocation = host_revocation();
         self.vault = None;
         self.edited = None;
         self.clipboard.clear_owned();
@@ -281,18 +329,20 @@ impl VaultSession {
                 return Err(error);
             }
         };
-        let generation = this.with(|s| s.generation.clone());
+        let permit = this.with(|s| OutputPermit {
+            generation: s.generation.clone(),
+            epoch: ticket.epoch,
+            host: host_generation(),
+            revocation: s.host_revocation,
+        });
         let output_ticket = ticket.clone();
-        let copy = blocking(move || -> Result<String, String> {
+        let copy = blocking(move || permit.run(|| -> Result<String, String> {
             use std::io::Write;
             fs::create_dir_all(&dir).map_err(|_| "SAVE_IO")?;
             let stamp = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_err(|_| "CLOCK")?
                 .as_nanos();
-            if generation.load(Ordering::SeqCst) != output_ticket.epoch {
-                return Err("STALE_SESSION".into());
-            }
             let name = format!("copy-{}-{stamp}.kdbx", output_ticket.binding);
             let mut file = fs::OpenOptions::new()
                 .write(true)
@@ -307,7 +357,7 @@ impl VaultSession {
             )
             .map_err(|_| "SAVE_IO")?;
             Ok(name)
-        })
+        }))
         .await
         .map_err(|_| "WORKER_FAILED")?;
         this.with_mut(|s| s.accept(&ticket, vault))?;

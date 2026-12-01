@@ -1019,6 +1019,7 @@ dependencies = [
  "jni",
  "keepass",
  "serde_json",
+ "url",
  "wasm-bindgen",
 ]
 

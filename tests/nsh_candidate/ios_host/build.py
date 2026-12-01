@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""把 `nsh package --target ios-simulator` 产物里的界面资源装进 keex 的 iOS 实验宿主（模拟器，ad hoc 签名，不是发行包）。
+
+用法：build.py <nsh 产出的 .app> <输出 .app>
+"""
+import os, pathlib, plistlib, shutil, subprocess, sys
+
+here = pathlib.Path(__file__).resolve().parent
+source, output = (pathlib.Path(path).resolve() for path in sys.argv[1:3])
+if source == output or source in output.parents or output in source.parents:
+    raise SystemExit("输入和输出目录不能重叠")
+target = "aarch64-apple-ios-sim"
+
+subprocess.run(["cargo", "build", "--release", "--locked", "--target", target,
+                "--manifest-path", str(here / "Cargo.toml")],
+               check=True, env={**os.environ, "IPHONEOS_DEPLOYMENT_TARGET": "15.0"})
+if output.exists():
+    shutil.rmtree(output)
+output.mkdir(parents=True)
+shutil.copy2(here / "target" / target / "release/keex-ios-host", output / "keex-host")
+shutil.copytree(source / "nsh", output / "nsh")
+with open(source / "Info.plist", "rb") as file:
+    info = plistlib.load(file)
+info.update({
+    "CFBundleDevelopmentRegion": "zh-Hans",
+    "CFBundleExecutable": "keex-host",
+    "CFBundleIdentifier": "dev.keex.nshcandidate.host",
+    "CFBundleName": "keex 宿主实验",
+    "CFBundleDisplayName": "keex 宿主实验",
+})
+with open(output / "Info.plist", "wb") as file:
+    plistlib.dump(info, file)
+subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none", str(output)], check=True)
