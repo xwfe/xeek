@@ -48,7 +48,8 @@ abstract class UnlockActivity : Activity() {
         }
         val unlock = Button(this).apply { text = "解锁" }
         unlock.setOnClickListener {
-            val pending = UnlockAttempt()
+            val generation = VaultSession.generation
+            val pending = UnlockAttempt { VaultSession.generation == generation }
             attempt = pending
             val typed = password.text.toString()
             password.text.clear()
@@ -56,7 +57,7 @@ abstract class UnlockActivity : Activity() {
             status.text = "正在解锁"
             thread {
                 val opened = runCatching {
-                    pending.unlock({ VaultSession.unlock(applicationContext, typed) }, VaultSession::lock)
+                    pending.unlock({ VaultSession.unlock(applicationContext, typed, generation) }, VaultSession::lock)
                 }.getOrDefault(false)
                 runOnUiThread {
                     val done = opened && pending.complete({

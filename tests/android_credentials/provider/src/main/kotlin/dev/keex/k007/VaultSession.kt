@@ -4,6 +4,7 @@ import android.content.Context
 import dev.keex.experiment.NativeCore
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONArray
 
 class Login(val id: String, val title: String, val username: String)
@@ -13,6 +14,8 @@ object VaultSession {
     /** 给 KDF 的内存上限，超出时核心不分配、直接报错。 */
     private const val KDF_BUDGET = 256L shl 20
     private var handle = 0L
+    private val revocation = AtomicLong(0)
+    val generation get() = revocation.get()
 
     val unlocked @Synchronized get() = handle != 0L
 
@@ -20,16 +23,25 @@ object VaultSession {
     private fun file(context: Context) = File(context.filesDir, "k007.kdbx")
 
     @Synchronized
-    fun unlock(context: Context, password: String) {
-        lock()
-        val vault = file(context).takeIf { it.exists() }?.readBytes() ?: context.assets.open("k007.kdbx").use { it.readBytes() }
-        handle = NativeCore.open(vault, password, KDF_BUDGET)
-    }
-
-    @Synchronized
-    fun lock() {
+    fun unlock(context: Context, password: String, expectedGeneration: Long) {
+        check(generation == expectedGeneration) { "STALE_SESSION" }
         if (handle != 0L) NativeCore.close(handle)
         handle = 0
+        val vault = file(context).takeIf { it.exists() }?.readBytes() ?: context.assets.open("k007.kdbx").use { it.readBytes() }
+        val opened = NativeCore.open(vault, password, KDF_BUDGET)
+        if (generation != expectedGeneration) {
+            NativeCore.close(opened)
+            error("STALE_SESSION")
+        }
+        handle = opened
+    }
+
+    fun lock() {
+        revocation.incrementAndGet()
+        synchronized(this) {
+            if (handle != 0L) NativeCore.close(handle)
+            handle = 0
+        }
     }
 
     /** 已锁库时返回 null。 */
