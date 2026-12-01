@@ -28,6 +28,7 @@
 | [K092](evidence/K092.md) | TODO | Linux-headless 撤权/屏障/私有 MemoryClipboard 与 TSX trace 负控制；[Android](evidence/K092_ANDROID.md) 35 模拟器 debug 包；[Windows](evidence/K092_WINDOWS.md) Server 2022 cloud-hypervisor 虚拟机未签名宿主；[Apple](evidence/K092_APPLE.md) macOS 26.6.2 虚拟机及 iPhone 17 / iOS 26.5 模拟器 ad hoc 包。默认/实验宿主对照，Windows/Apple 原生事件直调 Rust 最小撤权通路已测 | K091 前置未完成，保持 TODO；BLOCKED 项与解除条件见下表。masked TSX 原始 trace 明文、macOS 调度中心不撤权等失败项不变；直调只拒绝旧授权，不等于清除 UI/解密内存。Android 仍经 JS，安全输入/IME/读屏/快解锁/系统剪贴板、真机与发行验收未齐，不能标 DONE |
 | [K093](evidence/K093.md) | DOING | NSH Web Worker bridge 与可复现资源组装；Linux Chrome 156 headless 三样本分页/搜索/单字段编辑/下载、真实 receipt、oracle 5/5；错误口令/立即取消/旧句柄拒绝、Worker 归零与 CSP 事件 0；favicon 404 已定位并保留 | K070/K071 前置未 DONE，验收未齐不能标 DONE；Firefox/Safari/移动 Web、读屏/IME/视觉、多标签、Worker trap 后重启、在途请求中途锁库未验证；Web 屏障 UNSUPPORTED_WEB，Worker 不是秘密隔离边界，下载副本不批准生产 writer |
 | [K106](evidence/PR14_REVIEW.md#b3apple-跨进程整库覆盖风险升级未修复) | TODO | Apple App Group 共享库跨进程整库覆盖风险已登记，尚未实施单写者或协调提交 | 依赖 K009，并须先完成 macOS 双进程双向交错验证；生产写入门禁仍关闭，本任务不阻塞当前合并 |
+| [K107](evidence/K107_ANDROID_TALKBACK.md) | TODO | TalkBack 输入框容器与内部 EditText 双停靠已登记；最小复现片段、树摘要和英文上游 issue 草稿齐备，草稿未提交 | 依赖 NSH InputBox 语义映射修复及实测；尚未修复，K091 继续保持 DOING，不以登记任务解除验收或生产门禁 |
 
 表中 P0/P1/P2 为紧急度，S/M/L 为相对规模，均不是阶段编号或人日承诺。K068–K089 是个人资料/Web 增量，细化见 [专项计划](PERSONAL_VAULT_PLAN.md)；K090–K096 是 [ADR-0008](0008-nsh-unified-clients.md) 的 NSH 迁移与桌面交付任务，状态以上表为准。
 
@@ -245,6 +246,12 @@ iOS与Android同期设计；[M01–M24专项子任务](MOBILE_SYNC_TASKS.md)从�
 | 编号 | 优先/角色/规模 | 依赖 | 具体工作与交付物 | 验收 |
 | --- | --- | --- | --- | --- |
 | K106 | P0/核心+原生+质量/L | K009；另需先完成 macOS 双进程双向交错验证 | Apple App Group 共享库跨进程单写者或协调提交；背景见 [PR14 B3](evidence/PR14_REVIEW.md#b3apple-跨进程整库覆盖风险升级未修复)：iOS 扩展注册通行密钥与主程序 KDF 实验都从快照整份写回同一文件，没有版本检查，后写可能覆盖先写。交付统一读版本/校验/编辑/提交协议、冲突拒绝与恢复实现及独立审查证据 | TODO；先在 macOS 双进程双向交错验证风险与协议，再覆盖注册/KDF/重置并发、保存失败/取消、锁库、进程终止与恢复；独立核对凭据与 KDF 不静默丢失，原子 rename 不替代版本协调。生产写入门禁仍关闭，本任务不阻塞当前合并 |
+
+## Android 输入框无障碍语义
+
+| 编号 | 优先/角色/规模 | 依赖 | 具体工作与交付物 | 验收 |
+| --- | --- | --- | --- | --- |
+| K107 | P0/UI+原生+质量/M | NSH InputBox 语义映射 | 处理有名称容器与内部 EditText 的 TalkBack 双停靠；[证据与上游 issue 草稿](evidence/K107_ANDROID_TALKBACK.md)。先验证单输入框最小复现，再明确名称、角色和编辑动作的原生归属，修复后单独提交和复测 | TODO；空值/有值、masked、中文组字、左右划、Tab、读取/编辑和名称更新逐项核对；同一逻辑编辑框不重复停靠，不删名称或隐藏编辑能力规避；K091 继续保持 DOING，不能仅凭任务登记或树有名称验收 |
 
 ## 任务领取与证据模板
 
