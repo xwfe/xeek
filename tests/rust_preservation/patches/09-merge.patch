@@ -1,5 +1,5 @@
 diff --git a/src/db/merge.rs b/src/db/merge.rs
-index 6a51294..ae97c90 100644
+index 6a51294..7fd434b 100644
 --- a/src/db/merge.rs
 +++ b/src/db/merge.rs
 @@ -4,13 +4,17 @@
@@ -74,7 +74,7 @@ index 6a51294..ae97c90 100644
  
      // perform all group deletions
      while let Some(id) = to_delete.pop() {
-@@ -367,11 +394,141 @@ fn merge_groups(dest_db: &mut Database, source_db: &Database, log: &mut MergeLog
+@@ -367,11 +394,140 @@ fn merge_groups(dest_db: &mut Database, source_db: &Database, log: &mut MergeLog
          group.move_to(parent_id)?;
      }
  
@@ -212,13 +212,12 @@ index 6a51294..ae97c90 100644
 +    source_db: &Database,
 +    log: &mut MergeLog,
 +) -> Result<Vec<EntryId>, MergeError> {
-+    let canonical = canonical_attachments(dest_db);
 +    let mut imported = HashMap::new();
 +    let mut touched = Vec::new();
      let dest_entries = dest_db.entries.keys().cloned().collect::<HashSet<_>>();
      let source_entries = source_db.entries.keys().cloned().collect::<HashSet<_>>();
  
-@@ -414,6 +571,7 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+@@ -414,6 +570,7 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
          }
  
          let parent_id = source_entry.parent().id();
@@ -226,7 +225,7 @@ index 6a51294..ae97c90 100644
  
          let Some(mut parent) = dest_db.group_mut(parent_id) else {
              log.warnings.push(format!(
-@@ -428,7 +586,8 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+@@ -428,7 +585,8 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
              .add_entry_with_id(id)
              .expect("entry to be (re-)added should not exist yet");
  
@@ -236,7 +235,17 @@ index 6a51294..ae97c90 100644
  
          log.events.push(MergeEvent {
              target: MergeEventTarget::Entry(id),
-@@ -516,6 +675,10 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+@@ -465,6 +623,9 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+         }
+     }
+ 
++    // Deletions can free ids. Below, imports only add content; new ids map to themselves.
++    let canonical = canonical_attachments(dest_db);
++
+     // Handle entries that exist in both source and destination.
+     for &id in dest_entries.intersection(&source_entries) {
+         #[allow(clippy::unwrap_used)] // id is guaranteed to exist in both dest and source
+@@ -516,6 +677,10 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
              Times::epoch()
          });
  
@@ -247,7 +256,7 @@ index 6a51294..ae97c90 100644
          let dest_last_modification = dest_entry.times.last_modification.unwrap_or_else(|| {
              log.warnings.push(format!(
                  "Destination entry {} did not have a last modification timestamp",
-@@ -524,17 +687,23 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+@@ -524,17 +689,23 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
              Times::now()
          });
  
@@ -274,7 +283,7 @@ index 6a51294..ae97c90 100644
              log.warnings.push(format!("Source entry {} had no history.", id));
              History::default()
          });
-@@ -545,131 +714,142 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+@@ -545,131 +716,142 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
              History::default()
          });
  
@@ -515,7 +524,7 @@ index 6a51294..ae97c90 100644
  /// Merge custom icons, returning the merged history
  fn merge_icons(dest_db: &mut Database, source_db: &Database, log: &mut MergeLog) -> Result<(), MergeError> {
      let dest_icons = dest_db.custom_icons.keys().cloned().collect::<HashSet<_>>();
-@@ -804,18 +984,27 @@ fn have_groups_diverged(a: &Group, b: &Group) -> bool {
+@@ -804,18 +986,27 @@ fn have_groups_diverged(a: &Group, b: &Group) -> bool {
      !a.eq(&b)
  }
  

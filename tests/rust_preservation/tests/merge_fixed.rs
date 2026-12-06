@@ -415,6 +415,74 @@ fn adopted_attachment_survives_owner_deletion_and_pool_id_reuse() {
 }
 
 #[test]
+fn reused_attachment_id_preserves_current_and_history_content() {
+    let (mut dest, _, first) = fork(|e| {
+        e.add_attachment("c.bin", Value::unprotected(vec![7]));
+    });
+    let second = dest.root_mut().add_entry().edit(|e| {
+        e.add_attachment("c.bin", Value::unprotected(vec![7]));
+    }).id();
+    let edited = dest.root_mut().add_entry().id();
+    stamp(&mut dest, second, 1);
+    stamp(&mut dest, edited, 1);
+    assert_eq!(dest.num_attachments(), 2);
+    let mut source = reopen(&dest);
+    source.entry_mut(second).unwrap().remove();
+    source.deleted_objects.insert(second.uuid(), Some("2025-01-06T00:00:00".parse().unwrap()));
+    source.entry_mut(edited).unwrap().add_attachment("d.bin", Value::unprotected(vec![9]));
+    stamp(&mut source, edited, 2);
+    tracked(&mut source, edited, "later", 3);
+    dest.merge(&source).unwrap();
+    stages(&dest, |db| {
+        assert!(db.entry(second).is_none());
+        assert_eq!(files(&db.entry(first).unwrap()), [("c.bin".to_owned(), vec![7], false)]);
+        let entry = db.entry(edited).unwrap();
+        assert_eq!(files(&entry), [("d.bin".to_owned(), vec![9], false)]);
+        let snapshot = entry.history.as_ref().unwrap().get_entries().iter()
+            .position(|version| version.times.last_modification == Some("2025-01-02T00:00:00".parse().unwrap())).unwrap();
+        assert_eq!(files(&entry.historical(snapshot).unwrap()),
+            [("d.bin".to_owned(), vec![9], false)]);
+    });
+}
+
+#[test]
+fn reused_attachment_id_does_not_hide_content_conflicts() {
+    for same_time in [true, false] {
+        let (mut dest, _, _) = fork(|e| {
+            e.add_attachment("c.bin", Value::unprotected(vec![7]));
+        });
+        let removed = dest.root_mut().add_entry().edit(|e| {
+            e.add_attachment("c.bin", Value::unprotected(vec![7]));
+        }).id();
+        let edited = dest.root_mut().add_entry().edit(|e| {
+            e.add_attachment("d.bin", Value::unprotected(vec![7]));
+        }).id();
+        stamp(&mut dest, removed, 1);
+        stamp(&mut dest, edited, 1);
+        let mut source = reopen(&dest);
+        source.entry_mut(removed).unwrap().remove();
+        source.deleted_objects.insert(removed.uuid(), Some("2025-01-06T00:00:00".parse().unwrap()));
+        source.entry_mut(edited).unwrap().add_attachment("d.bin", Value::unprotected(vec![9]));
+        stamp(&mut source, edited, if same_time { 1 } else { 2 });
+        let result = dest.merge(&source);
+        if same_time {
+            assert!(result.is_err());
+            stages(&dest, |db| {
+                assert!(db.entry(removed).is_some());
+                assert_eq!(files(&db.entry(edited).unwrap()), [("d.bin".to_owned(), vec![7], false)]);
+            });
+        } else {
+            result.unwrap();
+            stages(&dest, |db| {
+                let entry = db.entry(edited).unwrap();
+                assert_eq!(files(&entry), [("d.bin".to_owned(), vec![9], false)]);
+                assert_eq!(files(&entry.historical(0).unwrap()), [("d.bin".to_owned(), vec![7], false)]);
+            });
+        }
+    }
+}
+
+#[test]
 fn new_source_entry_history_obeys_destination_limits() {
     for versions in [0, 3] {
         for (items, bytes, retained) in [

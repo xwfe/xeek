@@ -62,7 +62,7 @@ python3 -B tests/rust_preservation/official_roundtrip.py generate --tools "$HOME
 
 - **不带参数：** 只开原版 `_merge`。四项 Rust 诊断覆盖 no-op、同时间当前条目冲突报错、目的旧快照丢失、源附件不应用；后两项存成新文件、重开、再另存，由独立 oracle 核对精确缺陷路径。通过表示缺陷仍在。
 - **`--eight-only`：** 保留原八补丁加 `_merge` 的 5 项缺陷探针和 16 项 API 测试；历史倒序、旧快照和源附件缺失的断言原样保留。这是历史记录中旧 `--preservation` 命令的对应模式。
-- **`--preservation`：** 应用八补丁加 [09-merge.patch](patches/09-merge.patch)，运行 [merge_fixed.rs](tests/merge_fixed.rs) 的 23 项合并用例（含同时间历史收敛、删除后附件编号复用和源独有条目历史上限回归）和原 16 项保留测试；同样的两组输入必须与完整期望树无差异。
+- **`--preservation`：** 应用八补丁加 [09-merge.patch](patches/09-merge.patch)，运行 [merge_fixed.rs](tests/merge_fixed.rs) 的 25 项合并用例（含同时间历史收敛、删除后附件编号复用、归一表有效期和源独有条目历史上限回归）和原 16 项保留测试；同样的两组输入必须与完整期望树无差异。
 - **再加 `--official TOOLS MONO_ROOT`：** 把每组输入交给官方 KeePass 2.62 同步，比较合并语义的投影（位置、各版本内容与附件、墓碑）。
 
 ~~~sh

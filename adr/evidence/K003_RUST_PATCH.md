@@ -506,3 +506,25 @@ FAILED (errors=1, skipped=4)
 ~~~
 
 不能报告全套绿色。NSH 的空 capability 配置仍产生已知 statusBar 拒绝警告，未扩大权限。只验证 Linux headless 与公开合成库，未做 UI 视觉、真机、发行包、跨端或独立安全复核；第 12 节两项不修限制不变。K003 保持 DOING、K009 保持 TODO，生产 merge/writer 门禁关闭。
+
+## 17. PR #17：p10 附件归一表有效期
+
+起点 94c53cd。p10 路径属实：目的库 e1/e2 各持一项 `[7]`，源删除 e2 后给 e3 加 `d.bin=[9]` 并作 tracked 编辑。合并开始建立的归一表仍把已释放的 e2 编号映射到 e1；导入 `[9]` 复用该编号后，历史改写成了 `[7]`。新增 `reused_attachment_id_preserves_current_and_history_content` 在修复前失败：`left: [("d.bin", [7], false)]`，`right: [("d.bin", [9], false)]`。
+
+归一表移到条目删除阶段结束后构造。随后公共条目合并阶段只导入/复用内容，不再删除池项；新分配编号此前不在表里，按原有规则映射到自身，且导入会复用已有相同内容而非新增重复内容。因此表内旧编号不会在有效期内变成别的内容，不需逐条重建整张表。
+
+逐一核查了所有使用点：同时间当前版本的冲突判断、败方快照是否入历史、历史附件编号改写均在这一稳定阶段内。另加 `reused_attachment_id_does_not_hide_content_conflicts`：同时间仅附件改变仍须报错并保持目的库原样；时间较新时保留旧 `[7]` 快照及当前 `[9]`。修复前同时间分支错误地成功，`assertion failed: result.is_err()`。两项红灯合计 `23 passed; 2 failed`，日志 `~/k090-logs/k003-p10-red-all.log`。
+
+还核查了导入缓存：源独有条目及其历史的附件受 5108ec0 的临时引用保护，删除阶段不能释放缓存指向的内容；公共条目阶段缓存所指内容也不会被释放。最终引用重建及裁剪可能释放池项，但此时归一表和导入缓存已不再使用。没有改这两条既有引用/裁剪修复。
+
+两项新回归在内存和保存重开后均按附件内容断言，不只检查编号。九补丁实际重跑：merge 25/25、API 16/16、完整期望树 oracle 8/8；官方 Sync 14 组仍为 13 同/1 差（same-time），比较器及判定未改。日志 `~/k090-logs/k003-p10-fixed.log`。当前 09 为 +305/-114，九份累计 +923/-232，均为逐补丁 numstat 口径。
+
+其余门禁输入未变，沿用第 16 节的实际通过结果，不重复执行：八补丁 build API 16、原版/八补丁 merge 4/5 及各 oracle 8、Rust Python 31、官方固定样本 8、native lib 20、宿主撤权 1、NSH 69。对应日志仍为 `~/k090-logs/k003-pr17-*.log`。全量 oracle 不加载 09，保持原有缺 Dart 结果：
+
+~~~text
+FileNotFoundError: [Errno 2] No such file or directory: 'dart'
+Ran 189 tests in 116.176s
+FAILED (errors=1, skipped=4)
+~~~
+
+没有安装 Dart、增加跳过或改样本。额外 worktree 扫描仍受两个既有缓存软链接的 `FILE_READ` 限制，未删除链接或放宽规则；index 扫描与文档检查随本次提交重新执行，结果由交付报告给出。不能报告全套绿色或所有门禁均为本轮重跑。K003 DOING、K009 TODO，生产 merge/writer 门禁关闭；第 12 节两项不修限制、真机/发行包/跨端及独立安全复核缺口不变。
