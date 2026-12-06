@@ -380,6 +380,41 @@ fn new_source_entry_brings_its_own_attachments_and_history() {
 }
 
 #[test]
+fn adopted_attachment_survives_owner_deletion_and_pool_id_reuse() {
+    for history_only in [false, true] {
+        let (mut dest, _, old) = fork(|e| {
+            e.add_attachment("old.bin", Value::unprotected(vec![1]));
+        });
+        let replacement = dest.root_mut().add_entry().id();
+        stamp(&mut dest, replacement, 1);
+        let mut source = reopen(&dest);
+        let adopted = source.root_mut().add_entry().edit(|e| {
+            e.add_attachment("adopted.bin", Value::unprotected(vec![1]));
+        }).id();
+        if history_only {
+            source.entry_mut(adopted).unwrap().edit_tracking(|e| {
+                e.as_mut().remove_attachment_by_name("adopted.bin");
+            });
+        }
+        source.entry_mut(old).unwrap().remove();
+        source.deleted_objects.insert(old.uuid(), Some("2025-01-06T00:00:00".parse().unwrap()));
+        source.entry_mut(replacement).unwrap()
+            .add_attachment("replacement.bin", Value::unprotected(vec![2]));
+        stamp(&mut source, replacement, 5);
+        dest.merge(&source).unwrap();
+        stages(&dest, |db| {
+            assert!(db.entry(old).is_none());
+            let entry = db.entry(adopted).unwrap();
+            let version = if history_only { entry.historical(0).unwrap() } else { entry };
+            assert_eq!(files(&version), [("adopted.bin".to_owned(), vec![1], false)]);
+            assert_eq!(files(&db.entry(replacement).unwrap()),
+                [("replacement.bin".to_owned(), vec![2], false)]);
+            assert_eq!(db.num_attachments(), 2);
+        });
+    }
+}
+
+#[test]
 fn custom_icon_references_are_rebuilt() {
     let (mut dest, mut source, id) = fork(|_| {});
     // 源库里图标只被历史第 0 版引用；合并后该版本排在第 1 位

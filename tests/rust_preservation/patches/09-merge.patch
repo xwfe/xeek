@@ -1,5 +1,5 @@
 diff --git a/src/db/merge.rs b/src/db/merge.rs
-index 6a51294..e9c31ca 100644
+index 6a51294..1016aa1 100644
 --- a/src/db/merge.rs
 +++ b/src/db/merge.rs
 @@ -4,13 +4,17 @@
@@ -74,7 +74,7 @@ index 6a51294..e9c31ca 100644
  
      // perform all group deletions
      while let Some(id) = to_delete.pop() {
-@@ -367,11 +394,137 @@ fn merge_groups(dest_db: &mut Database, source_db: &Database, log: &mut MergeLog
+@@ -367,11 +394,141 @@ fn merge_groups(dest_db: &mut Database, source_db: &Database, log: &mut MergeLog
          group.move_to(parent_id)?;
      }
  
@@ -119,6 +119,10 @@ index 6a51294..e9c31ca 100644
 +                id
 +            })
 +        });
++        // Keep reused content alive until the final reference rebuild, including across deletions.
++        if let Some(attachment) = dest_db.attachments.get_mut(&id) {
++            attachment.entries.insert((version.id, None));
++        }
 +        version.attachments.insert(name, id);
 +    }
 +    version
@@ -214,7 +218,7 @@ index 6a51294..e9c31ca 100644
      let dest_entries = dest_db.entries.keys().cloned().collect::<HashSet<_>>();
      let source_entries = source_db.entries.keys().cloned().collect::<HashSet<_>>();
  
-@@ -414,6 +567,7 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+@@ -414,6 +571,7 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
          }
  
          let parent_id = source_entry.parent().id();
@@ -222,7 +226,7 @@ index 6a51294..e9c31ca 100644
  
          let Some(mut parent) = dest_db.group_mut(parent_id) else {
              log.warnings.push(format!(
-@@ -428,7 +582,7 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+@@ -428,7 +586,7 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
              .add_entry_with_id(id)
              .expect("entry to be (re-)added should not exist yet");
  
@@ -231,7 +235,7 @@ index 6a51294..e9c31ca 100644
  
          log.events.push(MergeEvent {
              target: MergeEventTarget::Entry(id),
-@@ -516,6 +670,10 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+@@ -516,6 +674,10 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
              Times::epoch()
          });
  
@@ -242,7 +246,7 @@ index 6a51294..e9c31ca 100644
          let dest_last_modification = dest_entry.times.last_modification.unwrap_or_else(|| {
              log.warnings.push(format!(
                  "Destination entry {} did not have a last modification timestamp",
-@@ -524,17 +682,23 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+@@ -524,17 +686,23 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
              Times::now()
          });
  
@@ -269,7 +273,7 @@ index 6a51294..e9c31ca 100644
              log.warnings.push(format!("Source entry {} had no history.", id));
              History::default()
          });
-@@ -545,131 +709,142 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+@@ -545,131 +713,142 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
              History::default()
          });
  
@@ -510,7 +514,7 @@ index 6a51294..e9c31ca 100644
  /// Merge custom icons, returning the merged history
  fn merge_icons(dest_db: &mut Database, source_db: &Database, log: &mut MergeLog) -> Result<(), MergeError> {
      let dest_icons = dest_db.custom_icons.keys().cloned().collect::<HashSet<_>>();
-@@ -804,18 +979,27 @@ fn have_groups_diverged(a: &Group, b: &Group) -> bool {
+@@ -804,18 +983,27 @@ fn have_groups_diverged(a: &Group, b: &Group) -> bool {
      !a.eq(&b)
  }
  
