@@ -641,7 +641,7 @@
   "text_exceptions": [
     {
       "path": "adr/evidence/K003.md",
-      "sha256": "1878d421865f9b25b685d1abeac9215b5ec899e6ca6bf5060061e662de390fc9",
+      "sha256": "464a133bede25f0d77f1ea20f5ab9f548fc7bd47b9632b0ff216c30e191e0380",
       "rules": ["IPPublicDetector"],
       "reason": "官方实验记录中的公开 Mono 工具版本号，不是网络地址或凭据。"
     },

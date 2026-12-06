@@ -1,5 +1,13 @@
 # 项目状态
 
+## 2026-12-06：K003 第九隔离合并补丁移植
+
+从 main `2f508be` 先引入接手文档 `167323e`，再移植本地 `devin/1795347936-k003-merge-patch` 的 09-merge、`merge_fixed.rs` 与证据第 12 节。本轮原版 4 项、八补丁 5 项缺陷对照均保留，九补丁修复后 merge 17 项、原保留 API 16 项、独立 oracle 8 项通过；官方 Sync 投影 13 同/1 差。1k/10k 单次计时为 1/32 ms，不是预算门槛；Rust Python 31 项、官方固定样本 8 项、NSH 69 项、native lib 20 项及宿主撤权 1 项通过，统计有重叠不累加。
+
+来源、历史失败和本轮结果分记 [K003_RUST_PATCH 第 12–13 节](evidence/K003_RUST_PATCH.md)、[K003](evidence/K003.md) 与 [K009](evidence/K009.md)。K003 保持 DOING，K009 保持 TODO；没有生产接入、writer 批准或新增依赖。复杂多副本、官方严格往返、移动/旧格式、真机/发行包与独立复核未补齐，生产 merge/writer 门禁仍关闭。
+
+额外全量 oracle 运行 189 项，因环境缺 `dart` 在 `CandidateMinimalTest.setUpClass` 报错，另有 8 项既有 live helper 跳过，**不能报告全套绿色**。已核对不是已知 SDK 未加载 PATH；未安装工具、添加跳过或刷新样本，历史 250 项失败也保留。
+
 ## 2026-12-01：合成另存双回滚与已知限制
 
 同样本 A/B 交错回滚时，仅在旧 receipt 的 `copy` 引用仍是现存文件时恢复该引用，否则删除当前自有 receipt；发布、恢复与副本删除共用同一进程内锁，receipt 格式不变。新增 A 发布→B 覆盖→A 回滚→B 回滚反例，以及旧引用为文件/缺失/目录的检查；不改变授权语义或开放生产写入。
