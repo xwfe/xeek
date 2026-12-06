@@ -91,10 +91,8 @@ def run(command, **kwargs):
     return result.stdout.strip()
 
 
-def generate(tools, mono_root):
-    destinations = [FIXTURES / ("of262-" + stage + ".kdbx") for stage in STAGES]
-    if MANIFEST.exists() or any(p.exists() for p in destinations):
-        raise ValueError("refusing to refresh existing registration or samples")
+def official_command(tools, mono_root):
+    """核对已装官方程序与登记归档一致；返回 KPScript 命令前缀与运行环境。"""
     app = tools / "keepass-2.62"
     for name, (_, checksum) in ARCHIVES.items():
         archive = tools / name
@@ -104,15 +102,23 @@ def generate(tools, mono_root):
             exe = "KPScript.exe" if name.startswith("KPScript") else "KeePass.exe"
             if z.read(exe) != (app / exe).read_bytes():
                 raise ValueError("installed executable differs from verified archive")
-    helper = ROOT / "tests/reference_writer/target/release/keex-history-edit"
-    if not helper.is_file():
-        raise ValueError("build the existing patched helper first")
     env = dict(os.environ)
     env.update(PATH=str(mono_root / "usr/bin") + os.pathsep + env["PATH"],
                MONO_PATH=str(mono_root / "usr/lib/mono/4.5"),
                MONO_CFG_DIR=str(mono_root / "etc"), MONO_GAC_PREFIX=str(mono_root / "usr"),
                LD_LIBRARY_PATH=os.pathsep.join(str(mono_root / p) for p in
                                                ("usr/lib", "usr/lib/x86_64-linux-gnu")))
+    return ["xvfb-run", "-a", str(mono_root / "usr/bin/mono-sgen"), str(app / "KPScript.exe")], env
+
+
+def generate(tools, mono_root):
+    destinations = [FIXTURES / ("of262-" + stage + ".kdbx") for stage in STAGES]
+    if MANIFEST.exists() or any(p.exists() for p in destinations):
+        raise ValueError("refusing to refresh existing registration or samples")
+    command, env = official_command(tools, mono_root)
+    helper = ROOT / "tests/reference_writer/target/release/keex-history-edit"
+    if not helper.is_file():
+        raise ValueError("build the existing patched helper first")
     parent = HERE / "target"
     parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="official-", dir=parent) as name:
@@ -121,8 +127,7 @@ def generate(tools, mono_root):
 
         def official(mode):
             env["KEEX_OFFICIAL_MODE"] = mode
-            output = run(["xvfb-run", "-a", str(mono_root / "usr/bin/mono-sgen"),
-                          str(app / "KPScript.exe"), str(HERE / "official.kps")], env=env)
+            output = run([*command, str(HERE / "official.kps")], env=env)
             expected = "official_create_ok" if mode == "create" else "official_reopen_reedit_ok"
             if expected not in output:
                 raise ValueError("official script did not report success")

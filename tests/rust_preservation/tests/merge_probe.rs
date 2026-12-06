@@ -190,4 +190,5 @@ fn merge_reverses_preservation_history_even_when_destination_current_wins() {
     assert_eq!(names(&dest, id), ["h2", "h1", "h0"]);
     let reopened = save_new(&dest, "order-merged");
     assert_eq!(names(&reopened, id), ["h2", "h1", "h0"]);
+    save_new(&reopened, "order-reopened");
 }

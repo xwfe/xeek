@@ -653,7 +653,7 @@
     },
     {
       "path": "tests/rust_preservation/official_roundtrip.py",
-      "sha256": "5e6ed5f414c48dcef21cac7e5e9c4879753de895e8a55608449b69642d9c5f29",
+      "sha256": "360a806c8477683d6808c7b2982218c60df667415e9480891c06945c5655c5d2",
       "rules": ["HexHighEntropyString", "KeywordDetector", "IPPublicDetector"],
       "reason": "仅固定官网归档哈希、公开合成口令与 Mono 工具版本，生成器拒绝覆盖；不接真实数据。"
     },
