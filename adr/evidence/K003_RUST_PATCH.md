@@ -479,3 +479,30 @@ FAILED (errors=1, skipped=4)
 审查属实。新增 `adopted_attachment_survives_owner_deletion_and_pool_id_reuse`：源独有条目复用目的旧条目的附件内容 `[1]`；源墓碑删除旧条目，随后公共条目导入 `[2]` 复用空出的池编号。旧 09 在导入时未登记引用，删除阶段释放了仍被新条目引用的池项，最终新条目的 `adopted.bin` 变为 `[2]`，修复前明确失败。用例覆盖新条目当前版本与仅历史版本两种引用，并检查内存与保存重开。
 
 修复在导入每个版本时先登记临时存活引用；删除阶段不能释放这份内容，最终仍统一重建准确的当前/历史引用并清除无引用内容。不改公开格式、生产路径或依赖。九补丁 merge 22/22、保留 API 16/16、完整期望树 oracle 8/8 通过；红/绿日志为 `~/k090-logs/k003-pr17-owner-{red,green}.log`。K003 DOING、K009 TODO，生产 merge/writer 门禁仍关闭；全套复跑及第二条审查另记后节。
+
+## 16. PR #17：源独有条目历史上限与全套复跑
+
+第二条审查属实：新增条目复制历史后没有加入 `touched`，跳过合并结束的 `trim_history`。新增 `new_source_entry_history_obeys_destination_limits`，目的上限 1、源独有条目有三份历史时，修复前实际为 `[v0, v1, v2]`，预期 `[v2]`，明确失败。修复只把成功导入的新条目加入既有裁剪队列；不改变裁剪规则。回归同时覆盖空历史、条数 0/1、字节 0、未设置及负数不限，并核对当前附件保留、被裁历史的独有附件释放，以及保存重开结果。
+
+两项均 resolved，仅为隔离合成实验；没有改生产 feature、依赖或已有缺陷断言。逐补丁累计现为 +921/-232，其中 09 为 +303/-114；相对 a9b1f1d 的实际修复逻辑为登记引用四行及加入裁剪队列一行。Linux x86_64，工具版本沿用第 14 节。
+
+命令沿用第 13–14 节：`build.py`、三种 `merge_probe.py` 模式（九补丁加 `--official`）、`test_rust_*.py`、官方固定样本、native lib/host_revoke、固定 NSH 目录测试与全量 oracle。完整日志为 `~/k090-logs/k003-pr17-*.log`，红灯日志为 `k003-pr17-limits-red.log`。
+
+| 门禁 | 实际结果 |
+| --- | --- |
+| 固定八补丁 build | API 16/16 |
+| 原版 / 八补丁缺陷探针 | merge 4/4、5/5；各 oracle 8/8；八补丁 API 16/16 |
+| 九补丁 preservation | merge 23/23、API 16/16、完整期望树 oracle 8/8 |
+| 官方 Sync 14 组 | 13 同/1 差；同时间不同内容历史稳定保留，判定口径未改 |
+| Rust Python / 官方固定样本 | 31/31、8/8 |
+| native lib / 宿主撤权 / NSH | 20/20、1/1、69/69 |
+
+全量 oracle 的既有 Dart 环境阻塞保持原样；未安装 Dart、未增加跳过：
+
+~~~text
+FileNotFoundError: [Errno 2] No such file or directory: 'dart'
+Ran 189 tests in 116.176s
+FAILED (errors=1, skipped=4)
+~~~
+
+不能报告全套绿色。NSH 的空 capability 配置仍产生已知 statusBar 拒绝警告，未扩大权限。只验证 Linux headless 与公开合成库，未做 UI 视觉、真机、发行包、跨端或独立安全复核；第 12 节两项不修限制不变。K003 保持 DOING、K009 保持 TODO，生产 merge/writer 门禁关闭。

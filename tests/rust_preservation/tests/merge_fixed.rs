@@ -415,6 +415,46 @@ fn adopted_attachment_survives_owner_deletion_and_pool_id_reuse() {
 }
 
 #[test]
+fn new_source_entry_history_obeys_destination_limits() {
+    for versions in [0, 3] {
+        for (items, bytes, retained) in [
+            (Some(1), None, 1),
+            (Some(0), None, 0),
+            (None, Some(0), 0),
+            (None, None, 3),
+            (Some(-1), Some(-1), 3),
+        ] {
+            let (mut dest, mut source, _) = fork(|_| {});
+            dest.meta.history_max_items = items;
+            dest.meta.history_max_size = bytes;
+            let id = source.root_mut().add_entry().edit(|e| {
+                e.set_unprotected(fields::USERNAME, "v0");
+                e.add_attachment("version.bin", Value::unprotected(vec![0]));
+            }).id();
+            stamp(&mut source, id, 2);
+            for version in 1..=versions {
+                source.entry_mut(id).unwrap().edit_tracking(|e| {
+                    e.set_unprotected(fields::USERNAME, format!("v{version}"));
+                    e.as_mut().add_attachment("version.bin", Value::unprotected(vec![version]));
+                });
+                stamp(&mut source, id, u32::from(version) + 2);
+            }
+            dest.merge(&source).unwrap();
+            let kept = usize::from(versions).min(retained);
+            let expected: Vec<_> = (usize::from(versions) - kept..usize::from(versions))
+                .map(|version| format!("v{version}")).collect();
+            stages(&dest, |db| {
+                assert_eq!(history(db, id), expected);
+                assert_eq!(user(db, id), format!("v{versions}"));
+                assert_eq!(files(&db.entry(id).unwrap()),
+                    [("version.bin".to_owned(), vec![versions], false)]);
+                assert_eq!(db.num_attachments(), kept + 1);
+            });
+        }
+    }
+}
+
+#[test]
 fn custom_icon_references_are_rebuilt() {
     let (mut dest, mut source, id) = fork(|_| {});
     // 源库里图标只被历史第 0 版引用；合并后该版本排在第 1 位
