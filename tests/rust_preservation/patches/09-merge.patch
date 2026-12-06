@@ -1,5 +1,5 @@
 diff --git a/src/db/merge.rs b/src/db/merge.rs
-index 6a51294..8202ed2 100644
+index 6a51294..e9c31ca 100644
 --- a/src/db/merge.rs
 +++ b/src/db/merge.rs
 @@ -4,13 +4,17 @@
@@ -269,7 +269,7 @@ index 6a51294..8202ed2 100644
              log.warnings.push(format!("Source entry {} had no history.", id));
              History::default()
          });
-@@ -545,51 +709,71 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+@@ -545,131 +709,142 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
              History::default()
          });
  
@@ -288,8 +288,7 @@ index 6a51294..8202ed2 100644
 -                    merged_history.add_entry(dest_entry_for_history);
 -                }
 -            }
-+        let mut merged_history = merge_history(&dest_history, &source_history, &canonical, log)?;
- 
+-
 -            // The source entry is more recent than the destination entry. Replace dest with source.
 -            dest_entry.times.last_modification = source_entry.times.last_modification;
 -            dest_entry.fields = source_entry.fields.clone();
@@ -339,17 +338,11 @@ index 6a51294..8202ed2 100644
 +        // The version that lost stays in the history unless it is already there, so a concurrent
 +        // edit is never dropped. History is oldest first.
 +        loser.history = None;
-+        let lost = loser.times.last_modification;
-+        let known = merged_history
-+            .entries
-+            .iter()
-+            .any(|version| version.times.last_modification == lost && !have_entries_diverged(version, &loser, &canonical));
-+        if have_entries_diverged(&loser, &current, &canonical) && !known {
-+            let position = merged_history
-+                .entries
-+                .partition_point(|version| version.times.last_modification <= lost);
-+            merged_history.entries.insert(position, loser);
++        let mut dest_history = dest_history;
++        if have_entries_diverged(&loser, &current, &canonical) {
++            dest_history.entries.push(loser);
          }
++        let merged_history = merge_history(&dest_history, &source_history, &canonical, dest_db, log)?;
  
 -        dest_entry.history = Some(merged_history);
 -        dest_entry.times.location_changed = merged_location_timestamp;
@@ -364,35 +357,160 @@ index 6a51294..8202ed2 100644
  
  /// Merge two histories together, returning the merged history.
 -fn merge_history(dest: &History, source: &History, log: &mut MergeLog) -> Result<History, MergeError> {
+-    let mut entries: Vec<Entry> = Vec::new();
+-
+-    let mut entries_dest: Vec<Entry> = dest.entries.to_vec();
+-    let mut entries_source: Vec<Entry> = source.entries.to_vec();
+-
+-    for e in entries_dest.iter_mut() {
 +fn merge_history(
 +    dest: &History,
 +    source: &History,
 +    canonical: &HashMap<AttachmentId, AttachmentId>,
++    db: &Database,
 +    log: &mut MergeLog,
 +) -> Result<History, MergeError> {
-     let mut entries: Vec<Entry> = Vec::new();
- 
-     let mut entries_dest: Vec<Entry> = dest.entries.to_vec();
-@@ -638,7 +822,7 @@ fn merge_history(dest: &History, source: &History, log: &mut MergeLog) -> Result
-                     entries.push(entries_dest.pop().unwrap());
-                 } else if source_time > dest_time {
-                     entries.push(entries_source.pop().unwrap());
--                } else if have_entries_diverged(dest_entry, source_entry) {
-+                } else if have_entries_diverged(dest_entry, source_entry, canonical) {
-                     log.warnings.push(format!(
-                         "History entries for {} have the same modification timestamp {} but have diverged.",
-                         dest_entry.id(),
-@@ -667,6 +851,9 @@ fn merge_history(dest: &History, source: &History, log: &mut MergeLog) -> Result
++    let mut entries: Vec<Entry> = dest.entries.iter().chain(&source.entries).cloned().collect();
++    for e in &mut entries {
++        for id in e.attachments.values_mut() {
++            *id = *canonical.get(id).unwrap_or(id);
++        }
+         if e.times.last_modification.is_none() {
+             log.warnings.push(format!(
+-                "Destination history entry {} did not have a last modification timestamp",
++                "History entry {} did not have a last modification timestamp",
+                 e.id()
+             ));
+             e.times.last_modification = Some(Times::epoch());
          }
      }
  
-+    // Collected newest first; history is kept oldest first.
-+    entries.reverse();
-+
+-    for e in entries_source.iter_mut() {
+-        if e.times.last_modification.is_none() {
++    entries.sort_by(|a, b| {
++        let [a_times, b_times] = [a, b].map(|e| (
++            e.times.creation, e.times.last_access, e.times.expiry, e.times.location_changed,
++            e.times.expires, e.times.usage_count, e.parent.uuid(),
++            e.previous_parent_group.map(|id| id.uuid()),
++        ));
++        a.times.last_modification.cmp(&b.times.last_modification)
++            .then_with(|| history_content_cmp(a, b, db))
++            .then_with(|| a_times.cmp(&b_times))
++    });
++    entries.dedup_by(|a, b| {
++        a.times.last_modification == b.times.last_modification
++            && history_content_cmp(a, b, db).is_eq()
++    });
++    for group in entries.chunk_by(|a, b| a.times.last_modification == b.times.last_modification) {
++        if group.len() > 1 && group.iter().any(|version| !dest.entries.iter().any(|old| {
++            old.times.last_modification.unwrap_or_else(Times::epoch) == version.times.last_modification.unwrap_or_else(Times::epoch)
++                && history_content_cmp(old, version, db).is_eq()
++        })) {
+             log.warnings.push(format!(
+-                "Source history entry {} did not have a last modification timestamp",
+-                e.id()
++                "History entries for {} have the same modification timestamp {:?} but have diverged.",
++                group[0].id(), group[0].times.last_modification,
+             ));
+-            e.times.last_modification = Some(Times::epoch());
+         }
+     }
+-
+-    entries_dest.sort_by_key(|e| e.times.last_modification);
+-    entries_source.sort_by_key(|e| e.times.last_modification);
+-
+-    // perform a merge of both histories, which are sorted by last modification time.
+-    //
+-    // this code has a lot of unwraps but they are all checked - entry lists are checked for
+-    // emptiness, and times are made not-none before sorting, so the unwraps should never panic.
+-    #[allow(clippy::unwrap_used)]
+-    loop {
+-        match (entries_dest.is_empty(), entries_source.is_empty()) {
+-            (false, false) => {
+-                // Both histories have entries left to process.
+-                let dest_entry = entries_dest.last().unwrap();
+-                let source_entry = entries_source.last().unwrap();
+-
+-                let dest_time = dest_entry.times.last_modification.unwrap();
+-
+-                let source_time = source_entry.times.last_modification.unwrap();
+-
+-                if dest_time > source_time {
+-                    entries.push(entries_dest.pop().unwrap());
+-                } else if source_time > dest_time {
+-                    entries.push(entries_source.pop().unwrap());
+-                } else if have_entries_diverged(dest_entry, source_entry) {
+-                    log.warnings.push(format!(
+-                        "History entries for {} have the same modification timestamp {} but have diverged.",
+-                        dest_entry.id(),
+-                        source_time,
+-                    ));
+-
+-                    // Both entries have the same timestamp but are different.
+-                    entries.push(entries_dest.pop().unwrap());
+-                    entries.push(entries_source.pop().unwrap());
+-                } else {
+-                    // The entries are the same, so we can just take one of them.
+-                    entries.push(entries_dest.pop().unwrap());
+-                    entries_source.pop();
+-                }
+-            }
+-
+-            (true, false) => {
+-                // Only the source history has entries left to process - just take them all.
+-                entries.push(entries_source.pop().unwrap());
+-            }
+-            (false, true) => {
+-                // Only the destination history has entries left to process - just take them all.
+-                entries.push(entries_dest.pop().unwrap());
+-            }
+-            (true, true) => break,
+-        }
+-    }
+-
      Ok(History { entries })
  }
  
-@@ -804,18 +991,27 @@ fn have_groups_diverged(a: &Group, b: &Group) -> bool {
++/// Compare content without pool-local ids, map iteration order, timestamps or location.
++fn history_content_cmp(a: &Entry, b: &Entry, db: &Database) -> std::cmp::Ordering {
++    let [a_key, b_key] = [a, b].map(|e| {
++        let mut fields: Vec<_> = e.fields.iter()
++            .map(|(name, value)| (name, value.is_protected(), value.get())).collect();
++        fields.sort();
++        let mut custom: Vec<_> = e.custom_data.iter().map(|(name, item)| {
++            let value = item.value.as_ref().map(|value| match value {
++                crate::db::CustomDataValue::String(text) => (false, text.as_bytes()),
++                crate::db::CustomDataValue::Binary(bytes) => (true, bytes.as_slice()),
++            });
++            (name, value, item.last_modification_time)
++        }).collect();
++        custom.sort();
++        let mut attachments: Vec<_> = e.attachments.iter().map(|(name, id)| {
++            (name, db.attachments.get(id).map(|file| (file.data.is_protected(), file.data.get().as_slice())))
++        }).collect();
++        attachments.sort();
++        let autotype = e.autotype.as_ref().map(|value| (
++            value.enabled, &value.default_sequence,
++            matches!(value.data_transfer_obfuscation, crate::db::DataTransferObfuscation::UseClipboard),
++            value.associations.iter().map(|v| (&v.window, &v.sequence)).collect::<Vec<_>>(),
++        ));
++        let icon = e.icon.as_ref().map(|icon| match icon {
++            Icon::BuiltIn(index) => (0, *index, 0),
++            Icon::Custom(id) => (1, 0, id.uuid().as_u128()),
++            Icon::BuiltInAndCustom(index, id) => (2, *index, id.uuid().as_u128()),
++        });
++        (e.id.uuid(), fields, autotype, &e.tags, custom, icon,
++            e.foreground_color.as_ref().map(|c| (c.r, c.g, c.b)),
++            e.background_color.as_ref().map(|c| (c.r, c.g, c.b)),
++            &e.override_url, e.quality_check, attachments)
++    });
++    a_key.cmp(&b_key)
++}
++
+ /// Merge custom icons, returning the merged history
+ fn merge_icons(dest_db: &mut Database, source_db: &Database, log: &mut MergeLog) -> Result<(), MergeError> {
+     let dest_icons = dest_db.custom_icons.keys().cloned().collect::<HashSet<_>>();
+@@ -804,18 +979,27 @@ fn have_groups_diverged(a: &Group, b: &Group) -> bool {
      !a.eq(&b)
  }
  

@@ -185,7 +185,7 @@ fn same_time_diverged_history_versions_are_both_kept_with_a_warning() {
     assert!(log.warnings.iter().any(|w| w.contains("have diverged")));
     stages(&dest, |db| {
         assert_eq!(user(db, id), "s4");
-        assert_eq!(history(db, id), ["s2", "d2", "d3"]);
+        assert_eq!(history(db, id), ["d2", "s2", "d3"]);
     });
 }
 
@@ -222,6 +222,89 @@ fn attachments_follow_their_versions_and_identical_content_is_shared() {
         );
         assert_eq!(db.num_attachments(), 3);
     });
+}
+
+fn same_time_history_forks() -> (Database, Database, EntryId) {
+    let (mut a, mut b, id) = fork(|_| {});
+    tracked(&mut a, id, "d2", 2);
+    tracked(&mut a, id, "d3", 3);
+    tracked(&mut b, id, "s2", 2);
+    tracked(&mut b, id, "s4", 4);
+    (a, b, id)
+}
+
+#[test]
+fn same_time_history_repeated_merge_is_noop() {
+    let (mut a, b, id) = same_time_history_forks();
+    a.merge(&b).unwrap();
+    let expected = history(&a, id);
+    for _ in 0..6 {
+        let log = a.merge(&b).unwrap();
+        assert!(log.events.is_empty());
+        assert!(log.warnings.is_empty());
+        stages(&a, |db| assert_eq!(history(db, id), expected));
+    }
+}
+
+#[test]
+fn same_time_history_converges_in_both_directions() {
+    let (a, b, id) = same_time_history_forks();
+    let (mut left, mut right) = (reopen(&a), reopen(&b));
+    left.merge(&b).unwrap();
+    right.merge(&a).unwrap();
+    assert_eq!(history(&left, id), history(&right, id));
+    for _ in 0..3 {
+        let (old_left, old_right) = (reopen(&left), reopen(&right));
+        left.merge(&old_right).unwrap();
+        right.merge(&old_left).unwrap();
+        for db in [&left, &right] {
+            stages(db, |db| {
+                assert_eq!(user(db, id), "s4");
+                assert_eq!(history(db, id), ["base", "d2", "s2", "d3"]);
+            });
+        }
+    }
+}
+
+#[test]
+fn same_time_history_limit_does_not_evict_real_versions() {
+    let (mut a, b, id) = same_time_history_forks();
+    a.meta.history_max_items = Some(4);
+    for _ in 0..12 {
+        a.merge(&b).unwrap();
+    }
+    stages(&a, |db| {
+        assert_eq!(history(db, id), ["base", "d2", "s2", "d3"]);
+    });
+}
+
+#[test]
+fn same_time_history_three_replicas_converge() {
+    let (a, b, id) = same_time_history_forks();
+    let mut c = reopen(&a);
+    tracked(&mut c, id, "c5", 5);
+    let (mut left, mut right) = (reopen(&c), reopen(&c));
+    left.merge(&a).unwrap();
+    left.merge(&b).unwrap();
+    right.merge(&b).unwrap();
+    right.merge(&a).unwrap();
+    assert_eq!(history(&left, id), history(&right, id));
+    let mut replicas = [reopen(&a), reopen(&b), reopen(&c)];
+    for db in &mut replicas {
+        db.merge(&left).unwrap();
+    }
+    for _ in 0..3 {
+        let snapshots: Vec<_> = replicas.iter().map(reopen).collect();
+        for db in &mut replicas {
+            for source in &snapshots {
+                db.merge(source).unwrap();
+            }
+            stages(db, |db| {
+                assert_eq!(user(db, id), "c5");
+                assert_eq!(history(db, id), ["base", "d2", "s2", "d3", "s4"]);
+            });
+        }
+    }
 }
 
 #[test]
