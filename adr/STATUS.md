@@ -1,5 +1,11 @@
 # 项目状态
 
+## 2026-12-07：K108 手机 IME 原场景对照
+
+按 K091 §14 字段输入→Tab 到读取/底栏→DPAD，在 628295b 与 23939e3 旧候选均复现完整 Gboard 遮挡已聚焦控件；读取仅顶部约 6px 可见，底栏完全被盖。主对照沿用原脚本只写总开关的方式，转储证实 TalkBack 仍绑定；两包严格停用服务后的同路径没有完整软键盘，不能混作相同初态或据此认定读屏根因。与上轮锁库页/严格停用服务不同，不能归功于详情修复。
+
+NSH 有 resize/insets 与 InputBox 周围的原生避让；TSX 已消费键盘 inset 为内容 padding，却未缩短 Scroll viewport，底栏只避 safeArea。分类 **未定**：未证明 TSX 可无损同时覆盖输入框/按钮/底栏，亦未排除 TSX 而断言需 NSH；本轮只写证据，未修 UI/NSH。见 [K108 §9](evidence/K108_ANDROID_KEYBOARD.md#9-手机-ime-遮挡原场景复现与分类2026-12-07)，证据 `~/k090-logs/k108-ime/`；原配置与当前头 APK 已恢复，K108 DOING，生产及冻结历史门禁不变。
+
 ## 2026-12-07：K108 详情命名焦点与原生宿主定位
 
 两档 uiautomator 与 activity top 对照确认：原聚焦列表 Box 卸载后，空名全屏 focused 节点实际是 NshView 宿主；内部 framework 交接调用栈仍未定。先补四例 Enter/来源项恢复失败回归，再以首次 layout 后聚焦返回按钮、结果行 layout 后回焦的最小 TSX 修复，78/78。keex35 手机与 w1120dp 的 Tab/DPAD、返回按钮/Enter 和 Escape 均落到命名按钮并返回同一来源项，截图已核对；见 [K108 §8](evidence/K108_ANDROID_KEYBOARD.md#8-详情命名焦点与关闭回焦2026-12-07)，证据 `~/k090-logs/k108-detail-focus/`。

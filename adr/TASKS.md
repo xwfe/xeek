@@ -258,7 +258,7 @@ iOS与Android同期设计；[M01–M24专项子任务](MOBILE_SYNC_TASKS.md)从�
 
 | ID | 优先级/角色/规模 | 依赖 | 交付物 | 验收 |
 | --- | --- | --- | --- | --- |
-| K108 | P0/UI+原生+质量/M | 先隔离 TSX 与 NSH 焦点/Escape 路由，再动手，不改固定 NSH | 针对 aa327bf / [K091 §14](evidence/K091_ANDROID.md#14-android-键盘导航切片2026-12-07) 四项问题，已完成 Escape、导航/样本焦点环与详情返回/来源项恢复的分离回归及 TSX 修复；[独立证据](evidence/K108_ANDROID_KEYBOARD.md) 含源码契约限制、78/78、手机/宽屏原生宿主身份及命名焦点实图；TalkBack 瞬态与 IME 边界未闭环，导航边框位移未修 | DOING；IME 复现/分类为下一切片；完整手机/≥1120dp 宽屏 Tab/Shift+Tab、DPAD、ENTER/SPACE、Esc 矩阵待复测，含列表编辑读回和锁库撤权；保存截图/树/logcat，不把最后稳定焦点抵扣中间读屏回跳或其余失败项 |
+| K108 | P0/UI+原生+质量/M | 先隔离 TSX 与 NSH 焦点/Escape 路由，再动手，不改固定 NSH | 针对 aa327bf / [K091 §14](evidence/K091_ANDROID.md#14-android-键盘导航切片2026-12-07) 四项问题，已完成 Escape、导航/样本焦点环与详情返回/来源项恢复的分离回归及 TSX 修复；[独立证据](evidence/K108_ANDROID_KEYBOARD.md) 含源码契约限制、78/78、手机/宽屏原生宿主身份及命名焦点实图；手机 IME 在当前/旧包原字段路径均复现，服务状态控制差异已记录，TSX/NSH 无损修复责任仍未定；TalkBack 瞬态、导航边框位移未修 | DOING；IME 未修，不将内容 inset 消费等同聚焦控件可见；完整手机/≥1120dp 宽屏 Tab/Shift+Tab、DPAD、ENTER/SPACE、Esc 矩阵待复测，含列表编辑读回和锁库撤权；保存截图/树/logcat，不把最后稳定焦点抵扣中间读屏回跳或其余失败项 |
 
 ## 任务领取与证据模板
 

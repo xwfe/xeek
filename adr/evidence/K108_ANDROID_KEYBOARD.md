@@ -226,3 +226,43 @@ RESTORE=PASS (1080x2400/420dpi reset; original IME/subtype/list, font/night; Tal
 | 宽屏“验证”文字 | `[77,337][123,364]` | `[80,337][126,364]` |
 
 手机文字/图标右移 2px（约 0.76dp），项目宽度也变化；宽屏文字/图标右移 3px，即 2dp，与新增 border 占据布局空间相符。焦点环仍可辨，但“无内容位移”未满足，留待后续单独处理。K108 **DOING**：IME 遮挡复现/分类为下一切片，尚未开始修复；读屏瞬态、导航位移及完整键盘矩阵未闭环。K091/K107 冻结历史、生产 writer、真实库写入、真机/发行包/独立复核门禁不变。
+
+## 9. 手机 IME 遮挡原场景复现与分类（2026-12-07）
+
+证据：`~/k090-logs/k108-ime/`，含驱动、APK、截图/XML、activity/accessibility/input_method/window 转储、logcat、只读源码快照与 SHA256SUMS。先查磁盘约 4.4G；使用原 keex35，1080×2400 / 420dpi、原字号、预装 Gboard，不新建 AVD、装工具链、重建或修改固定 NSH。仅公开合成数据。
+
+### 9.1 原步骤与两包对照
+
+先读 K091 §14 的 `phone-reread-result.png`、`phone-nav-direction-1.png`、focus.jsonl 与 drive.py；沿用解锁、搜索 Login、读取、Shift+Tab 回字段、Ctrl+A/Delete/input text、DPAD_LEFT/RIGHT、Tab 到读取、清空/读回、Tab 到底栏、DPAD_RIGHT。不是只在锁库页点主密码后跳导航；本轮全程没有打开详情。
+
+当前头 628295b APK SHA-256：`11d119615d1c54c86f84768bedceecc41d7e4cd0849f759d0734306585698967`；23939e3 旧候选：`925c755c4267640c30212ff81fb27bf86aeed350377f82e679fdc1f7021a707d`。旧包沿用 K091 实测文件；`git diff 23939e3 3a13dcf -- tests/nsh_candidate` 为空，确认这段历史只有文档变化，不冒充本轮从旧提交重建。标识与源码版本见 versions.json。
+
+**当前头和旧包均复现**，以下为主对照的屏幕物理像素：
+
+| 阶段 | 当前头 focused bounds | 旧包 focused bounds | IME 顶边 / 可见性 |
+| --- | --- | --- | --- |
+| 字段输入 | `[116,1372][965,1483]` | 相同 | y=1517，字段可见 |
+| Tab 到读取 / 清空后读回 | `[81,1511][535,1627]` | 相同 | y=1517，读取主体被盖，仅顶部约 6px 在键盘上方 |
+| Tab 到密码导航 | `[0,2169][224,2321]` | `[0,2169][216,2321]` | y=1517，整项被盖 |
+| DPAD_RIGHT 到验证 | `[214,2169][438,2321]` | `[216,2169][432,2321]` | y=1517，整项被盖 |
+
+`head/old23939-{field,field-tab-read,reread,nav-tab,nav-dpad}` 的截图与真实 focused 节点配对；不把树中存在或 focused=true 当屏幕可见，也不把新增焦点环的几何差异解释成 IME 修复。
+
+### 9.2 设备状态反证与上次未复现的差异
+
+原驱动只写 `accessibility_enabled=0`，没有清空 enabled_accessibility_services。本轮照做后，两包转储都显示 **TalkBack 实际仍绑定、触摸探索仍启用**，因此主对照不是“无读屏”验收；K091 当时缺少同阶段服务转储，不能倒推其实际绑定状态。
+
+另在两包显式清空服务列表重跑同一字段/硬件输入路径：服务确实未绑定，但字段阶段就没有完整 Gboard，IME source 顶边为 y=2337（底部仅 63px），Tab/DPAD 后也没有遮挡。`mInputShown=true` 在此仍为真，不能仅据它断言完整键盘可见。该组没有保持主对照的初始键盘高度，不能单独证明 TalkBack 是保持 IME 的原因。另存 head-explicit 控制：严格停用服务后点击字段显式打开 Gboard，再取 Tab/DPAD 后状态，以截图/window frame 为准。
+
+上次 §3 的锁库页、严格停用读屏、点击主密码后跳导航，与本次已解锁字段读回路径及实际服务状态都不同；详情绑定在本轮未挂载，不能归因于 Escape 或详情回焦改动。服务是否绑定与键盘展示形态在本轮相关，但哪个 Gboard/Android/读屏调用维持或隐藏 IME 尚未跟踪，不将相关性称根因。
+
+### 9.3 TSX / NSH 边界：未定，未修复
+
+- 固定 NSH 的 AppActivity 创建 NshView，并经 DevActivity.edgeToEdge 设置 decorFitsSystemWindows(false)。NshView 的默认 resize 选择、onApplyWindowInsets/publishEnvironment、onSizeChanged 与 KeyboardAnimation 都已处理；API 35 从 Type.ime 取 bottom 并发 Native.environment，不能称 NSH 完全没有 insets 支持。运行窗口是 AppActivity，转储含 resize/IME source；具体 Java 方法调用没有插桩，源码派发链与运行几何分开陈述。
+- 反证“inset 没送到 TSX”：当前头从 IME 顶边 2337 到 1517，滚动内容 native Box 高度从 2174 到 2994，恰增 820px，内部固定内容高度不变；NshView 仍为 1080×2400、Scroll viewport 仍为 1080×1802。与 App 内容层 `paddingBottom: env(keyboard-inset-height)` 消费相符，避让量进了内容而不是缩短 viewport；这是几何证据，不是 Java 调用追踪。
+- App 已用 safeArea；底栏只用 safeArea.bottom，未用 IME inset，且处于主 Scroll 外。VaultPanel 的普通字段/读取操作没有显式 reveal；已有 focusDetailControl.reveal 只用于详情往返，本轮没有执行。
+- NSH Mounter.inputFocused/revealFocused 记录 InputBox；失焦清空该记录。keyboard(screenTop) 给围绕输入框的 ScrollBox 加底部 padding，ScrollBox.reveal 会扣这段 padding；Tab 到普通按钮走 requestFocusFromTouch / 系统 ScrollView.requestChildFocus，而源码明确后者不按 padding 计算可见区域。与“输入框可见、随后按钮被盖”吻合，但未插桩定位具体滚动调用。
+
+**分类未定**：TSX 底栏布局缺口已定位，但未证明根层 inset/reveal 替代与 NSH 输入框自动 padding、键盘显隐、读屏焦点可无损共存；也没有证据排除 TSX 方案而判“必须改 NSH”。直接隐藏 IME 不是本任务要求的避让修复。本轮只封存证据，不改 UI/NSH、不补伪运行时测试、不登记已修；下一步需要隔离根层避让与原生输入框 padding 的耦合及显隐时序，再决定修复层。
+
+两轮对照结束均恢复原 IME/子类型/启用列表、TalkBack 绑定/触摸探索、字号/夜间模式、尺寸/密度，确认 non-root adbd；当前头 APK 重新装回。K108 **DOING**，完整矩阵、真机、生产 writer、真实库写入、发行包与独立复核门禁不变。
