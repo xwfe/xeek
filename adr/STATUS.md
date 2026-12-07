@@ -1,5 +1,11 @@
 # 项目状态
 
+## 2026-12-07：K091 大字体与 TalkBack 联合切片
+
+从 PR #18 的 `b2499c1` 基线，在现有 keex35 用未改动的 `tests/nsh_candidate` 重新打包实测：系统字体 1.3/2.0 与 TalkBack 同时启用，两档均完成五导航连续正反向顺序、列表翻页、用户名修改后清空再读回、锁库后摘要与字段清空。实际语音、停靠节点、截图、树和分段续测限制见 [K091 Android 第 11 节](evidence/K091_ANDROID.md)。已目视复核重读与锁库状态；2.0 有换行和滚动，所测操作无新增阻断。
+
+复杂页面中用户名名称站停在包装层，内部 EditText 仍另占一站，K107 未修复，不算新失败也不算无障碍验收通过。采集包含树导出后的重新定位、ADB 合成文本输入和键盘快捷键辅助，不是纯读屏连续全流程；未另存/oracle、平板/多窗口、中文 IME 联合读屏、真机、发行包或独立复核。恢复字号、TalkBack 原偏好与非 root adbd；未新建 AVD、未删两个缓存软链接，未改 NSH、未安装工具链。K091 DOING、K107 TODO，生产 writer/真实库写入门禁继续关闭。
+
 ## 2026-12-07：K107 名称站隔离对照
 
 固定 NSH 与同一 keex35 完成 12 个空值配置、宿主扩展后默认配置复核及 2 组有值补充，见 [K107 第 7 节](evidence/K107_ANDROID_TALKBACK.md#7-2026-12-07名称站隔离变体)。默认名称站确定为 NshView 聚合包装层 label；外部 Text 也被聚合，缩小父容器无效。root/input accessible=true 分别把名称站移到 TSX 根/包装层，仍双停靠；仅在 app embedding host 上通过继承的公开 Android View API 关闭实际 NshView 的焦点或重要性，名称仍回落到包装层，不能靠删根焦点解决，前者还初始打开 IME。优先修复边界为 InputBox 原生语义所有权及 Mounter/A11y 路由，兼顾根键盘 fallback，未改 NSH。

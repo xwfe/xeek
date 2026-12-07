@@ -1,6 +1,6 @@
 # K091：Android 模拟器平台切片
 
-日期：2026-11-22；2026-12-01 补充输入法、大字体和 TalkBack 实测。**K091 仍为 DOING。本文件只记录 Android 模拟器（x86_64，API 35）上的实际运行结果；不代表 Android 真机、ARM 设备、其他系统版本或其他平台通过，不是发布包、独立安全复核或性能门槛结论。** 只使用仓库内公开合成样本。
+日期：2026-11-22；2026-12-01 补充输入法、大字体和 TalkBack 实测；2026-12-07 补充 1.3/2.0 字体与 TalkBack 联合切片。**K091 仍为 DOING。本文件只记录 Android 模拟器（x86_64，API 35）上的实际运行结果；不代表 Android 真机、ARM 设备、其他系统版本或其他平台通过，不是发布包、独立安全复核或性能门槛结论。** 只使用仓库内公开合成样本。
 
 基线：macOS / iOS 切片分支 `devin/1795311320-k091-apple-slice`（`f5ac7a6`），其上叠加本切片。
 
@@ -112,7 +112,7 @@ APK 38.7 MiB，包名 `dev.keex.nshcandidate`，发布版运行时，**调试密
 
 ## 7. 做了 / 没做 / BLOCKED
 
-做了：SDK/NDK/模拟器用户级安装；开发宿主上 6 项 TSX 测试；打包 APK 的三样本人工流程与截图；两条路径的副本 oracle 对照；清单与窗口标志检查；中文界面显示。2026-12-01 补充真实中文组字、大字体操作和 TalkBack 关键控件实际朗读，范围见第 10 节。
+做了：SDK/NDK/模拟器用户级安装；开发宿主上 6 项 TSX 测试；打包 APK 的三样本人工流程与截图；两条路径的副本 oracle 对照；清单与窗口标志检查；中文界面显示。2026-12-01 补充真实中文组字、大字体操作和 TalkBack 关键控件实际朗读，范围见第 10 节；2026-12-07 补充两档字体与 TalkBack 同时启用的五导航、列表、编辑和锁库分段操作，见第 11 节。
 
 没做：
 - TalkBack 焦点检查发现重复停靠，仍未通过，见第 10 节；不能以无障碍树有名称代替实际朗读和焦点验收。
@@ -167,7 +167,7 @@ BLOCKED：
 | TalkBack 实际朗读 | 通过（关键控件有声） | 恢复字体 `1.0`，启用预装 TalkBack，确认 spoken service 已绑定。录制模拟器实际音频；可辨认口令/搜索编辑框、解锁、另存副本、锁库、读取、修改等名称读音，以及 `password`、`edit box`、`button`、`Double tap to activate`、选中导航提示。不是用节点文本或音轨活动代替实际语音。系统为英语区域，名称与英语角色提示混读；不将自动转写当作中文发音质量或人工可用性复核。 |
 | TalkBack 焦点顺序 | **失败，未修复** | 用模拟器硬件触摸右划，能从顶部搜索/新增、样本选择、口令区进入搜索、翻页、用户名、读取/修改、实验检查，再到“密码→验证→证件→金融→设置”；“设置”左划回“金融”也可达。但用户名输入区出现容器、内部编辑框两个连续停靠，不能因为其余顺序可达就给整体通过。`54-talkback-reader-00.png` 与 `01.png` 分别显示外层和内层焦点框；复核树结构见下文。 |
 
-大字体另存只检查交互和成功提示，本轮未重新拉取副本做 oracle；不将第 4/9 节历史 oracle 数字当成本轮结果。TalkBack 主要覆盖锁库页关键控件、滚动与五导航焦点，未完成仅靠读屏的解锁/编辑/保存全流程，也未验证大字体与 TalkBack 同时启用、横屏/平板组合。
+大字体另存只检查交互和成功提示，本轮未重新拉取副本做 oracle；不将第 4/9 节历史 oracle 数字当成本轮结果。TalkBack 主要覆盖锁库页关键控件、滚动与五导航焦点，当时未完成仅靠读屏的解锁/编辑/保存全流程，也未验证大字体与 TalkBack 同时启用、横屏/平板组合。后续联合切片见第 11 节，仍不抵扣纯读屏全流程或平板验收。
 
 ### 焦点失败与未完成的修复
 
@@ -236,3 +236,53 @@ adb -s emulator-5554 emu screenrecord stop
 | `talkback-ui.xml` | `649c8e79ab44d90a546bfc6bc8013134b4e5851bdd327f7cfbea5751cba55b78` |
 
 本轮未改产品代码、未新增依赖，未重跑 Rust/NSH 功能套件、三样本或性能矩阵。文档门禁使用 `python3.12 -B scripts/check.py`、`python3.12 -B tests/secret_scan/scan.py`（完整 index）及变更文档链接/路径检查。K091 继续 DOING；writer、真实数据、真机、发行签名及独立安全复核门禁均不变。
+
+## 11. 大字体与 TalkBack 联合切片（2026-12-07）
+
+### 基线与方法
+
+从 `b2499c10381b395464dd1bdef5d4089f7e0dea77` 新建本地分支 `devin/1796610874-k091-android-a11y`，仅用现有 `tests/nsh_candidate`，未改 NSH `2f51d861`、实验页或 Rust。用已有工具链重新打包、安装当前基线，不沿用第 10 节旧 APK：
+
+```sh
+. ~/android-env.sh
+df -h ~
+CARGO_PROFILE_DEV_DEBUG=0 "$HOME/nsh-k090/target/debug/nsh" package tests/nsh_candidate --target android --abi x86_64 \
+  --out "$HOME/k090-logs/k091-large-talkback/current" --run
+```
+
+实际 CLI 为 `~/nsh-k090/target/debug/nsh`；APK SHA-256 为 `925c755c4267640c30212ff81fb27bf86aeed350377f82e679fdc1f7021a707d`。仍是 debug key、自带 AppActivity；不抵扣第 7 节宿主 capability 接线缺口。构建前磁盘约 7.9G，结束约 7.0G，未创建新 AVD、未删缓存或两个既有软链接。未合入 PR #18 后续的独立宿主修订。
+
+同一 `keex35`，竖屏、1080×2400、API 35、预装 TalkBack/TTS，分别设置 `font_scale=1.3`、`2.0`，每段交互前确认 TalkBack bound、touch exploration。按硬件鼠标触摸探索、左右划、框外双击激活；公开合成口令和 ASCII 编辑值由 ADB 输入，Ctrl+A/Del 辅助替换，收起 IME 后继续。不是盲测，也不是完全靠 TalkBack 软键盘输入的连续流程。
+
+UIAutomator 导树会暂时停启 TalkBack，因此树只在分段边界导出，后续等待服务/语音稳定并重新触摸定位；五导航连续左右划序列中不插导树。停启播报、编辑提示、重定位不计成额外控件停靠。早期辅助脚本遇到组件名/日志 tag 寻址错误、导树后回焦口令，以及错误假定首条用户名非空/离屏状态文字可见，均修正采集后分段续测，不记成产品失败。2.0 的上一页与后续编辑使用 `resume-list` / `finish` 段，未声称不中断完成。`dumpsys activity top` 尾部有 `DUMP TIMEOUT (10000ms) EXPIRED`，字号配置转储可见 Launcher 的 1.3/2.0；不将超时区段冒充候选 Activity 完整配置。截图也呈现实际字号变化。
+
+### 结果
+
+| 场景 | 1.3 与 2.0 的实际结果 |
+| --- | --- |
+| 五导航 | 两档均连续右划“密码→验证→证件→金融→设置”，左划逆序；每个方向 5 个不同导航停靠（共享端点），无导航重复站。实际朗读如 `selected. 密码. tab`、`验证. tab`、`设置. tab`。另分别激活四个非密码页，树中对应 `tab-N selected=true`，再返回密码页。 |
+| 解锁与列表 | 合成口令解锁，授权显示“已解锁”。两条摘要各 1 个按钮停靠；实际名称分别为 1.3 的“查看合成循环甲的详情”“查看OTP KeePass 2.x 原生格式的详情”，2.0 的“查看合成未来版本的详情”“查看合成订阅2的详情”。下一页改变摘要，再回上一页；保存前后树/截图，不以发出手势命令代替结果。 |
+| 字段编辑 | 从分页区右划，依次“首条用户名”标题、`field` 名称站“用户名”、内部 EditText“读取后可编辑. Edit box”、读取按钮。读取后，分别替换为 `font130-synthetic` / `font200-synthetic`，激活“修改”；清空编辑框后重新“读取”，精确返回对应新值。证明不是仅把输入文字留在 UI。首条原用户名为空属于合成数据的有效结果。 |
+| 锁库 | 两档均反向遍历到单站 `锁库. Button` 并双击，实际状态改为“已锁库 / 授权：已锁库”，摘要消失；继续到用户名编辑站，值清空、重新呈现 hint。保存状态树、清空后树及实际朗读；本切片不重新证明 K092 的宿主撤权/旧句柄或密码学门禁。 |
+| 布局与已知缺陷 | 所测操作没有新增阻断；2.0 的“密码”、L0 提示、另存副本和实验检查按钮换行，需滚动到字段；IME 收起后再继续，不声称键盘下导航全可见。用户名、搜索框仍为名称与编辑分离；这是已登记 K107，不算新失败，也不算通过读屏命名验收。 |
+
+本页两档实际用户名名称站均为 `android.widget.FrameLayout`、`resource-id=field`、description=用户名，焦点日志 `importantForAccessibility=true`；内部 `android.widget.EditText` 无 resource-id、description=null，text=读取后可编辑。1.3 空值序列两站 bounds 分别为 `[81,1959][999,2074]` / `[116,1961][965,2072]`；2.0 续测时为 `[81,1242][999,1358]` / `[116,1245][965,1355]`，位置差含滚动，不当字号尺寸对照。与 K107 极简页默认名称站是全屏祖先不同，此复杂页面实测停在包装层；未据此改写 K107 结论。
+
+### 证据与范围
+
+仓库外目录：`~/k090-logs/k091-large-talkback/`。`drive.py`、`setup.py`、`summarize.py` 保留采集方法；`font130-*` / `font200-*` 为截图、XML、驱动记录、配置和原始 logcat；`*-speech-focus.json`、`summary.json` 将每个标记的焦点类名/ID/bounds/名称/重要性与实际 Speaking fragment 关联。手势后应用朗读有 TTS 成功调用及完成回调；`TalkBack on/off` 属服务生命周期，不作应用站点或语音质量证据。未验听中文语音质量，未录制新的音轨。
+
+关键文件 SHA-256（其余见目录内 `SHA256SUMS`）：
+
+| 文件 | SHA-256 |
+| --- | --- |
+| `font130-reread-result.png` | `901ee61d4f09678ccc101982f2ecc68306f69e0d5470727cdfaf220f2436bf6a` |
+| `font130-locked-field.xml` | `22792abceabda7cf3f091a4dc682add8b49fde30ba5b2dfc6d85ef6a9cc0d531` |
+| `font130-nav-logcat.txt` | `3d6f7f61495309d4023b5459ee3a560a39059a8834f5772a99eac19426de9258` |
+| `font130-flow-logcat.txt` | `eaa6dd7851b3772f0b6918a9d7669ee363c7fe0b82fc398ad877ee0a9b6999e7` |
+| `font200-reread-result.png` | `4474ff646df39edf1acd9113164055ca71b6ef086011c134b5333c6de873f81b` |
+| `font200-locked-field.xml` | `3d82f930be0a792d447837a46bfaa2800cb2c2c45cdd1e35257e3621d5e6f2cf` |
+| `font200-nav-logcat.txt` | `88cc9e5deca003359c573ede1470afa1e1b6bae55fae881e4d64c03ad85a9fa9` |
+| `font200-flow-logcat.txt` | `a54c88ccdf7c7ed8363d3f6eaa236a5454110f6ea7bf558db1eb3b956f86fe4b` |
+
+结束时恢复 `font_scale=1.0`、TalkBack 原偏好与非 root adbd，确认服务 bound、touch exploration，记录 `restoration.log`。未另存、未拉副本跑 oracle、未覆盖 1k/10k、中文 IME 联合读屏、横屏/平板/分屏、真机或发行签名；未重跑 Android 自动测试或 Rust/NSH 功能套件。联合切片补证不等于 K091 完整通过；K091 DOING、K107 TODO，writer/真实库写入/独立复核门禁不变。
