@@ -24,11 +24,12 @@
 | [K071](evidence/K071.md) | DOING | 浏览器探针和驱动；Chrome、Edge、Firefox 与 WebKit 的 Playwright 版全部场景，官方 Safari 跑页面探针；未发现阻塞项 | 授权后写回真实文件（要人点）；官方 Firefox；Safari 的杀进程、下载和隐私模式；真机；依赖 K001/K068 尚未 DONE |
 | [K072](evidence/K072.md) | DOING | WebDAV：能力探针和条件提交，五个浏览器在 Apache、WsgiDAV 和 21 种脚本服务器（1 种正常、20 种异常）上结果一致 | OneDrive 全部（要专用测试账号）；Nextcloud 等真实服务；HTTPS；上传中断的探测；依赖 K001 尚未 DONE |
 | [K090](evidence/K090.md) | DONE | 固定 NSH v0.6.1 完整提交及两个 workspace 依赖许可清单；默认权限/最小空 capabilities 与 grants 输入、禁远程代码交付方案、Storage 非敏感边界、四原生端/Web 资源缺口齐备；Linux CLI/headless 两测试/拒绝反例/wasm32 构建/Web 静态打包通过 | 本任务仅固定候选与构建准备，不代表 GN/writer 或 K001 人工 REVIEW 通过；四原生端运行与视觉/中文底栏宽度留 K091，宿主 grants 接线/NSH_APP_DIR 入口移除/发行关闭验证留 K091/K092，浏览器与 CSP/Worker 留 K093 |
-| [K091](evidence/K091.md) | DOING | Linux-headless TSX/Rust 合成解锁/分页搜索/单字段读改/新副本严格 oracle、1k/10k 与切库旧票据拒绝；[Android](evidence/K091_ANDROID.md) 已在 keex35 模拟器实跑构建运行、中文 IME+TalkBack 组字选词与整段删除重输、读屏、大字体+TalkBack、模拟宽屏/分屏、跨 1100dp 单双列及锁库旧句柄拒绝；键盘切片含未通过项 | Android K107 双停靠未修，键盘可见焦点/Escape 未通过；精确逐字编辑、完整纯读屏流程/中文语音质量、真平板/真机、宿主 grants/敏感输入/发行签名与独立复核未齐，剩余组合见 Android 证据；其他平台按各切片逐端验收，不由 headless/模拟器结果抵扣；不解禁 GN/writer/真实资料 |
+| [K091](evidence/K091.md) | DOING | Linux-headless TSX/Rust 合成解锁/分页搜索/单字段读改/新副本严格 oracle、1k/10k 与切库旧票据拒绝；[Android](evidence/K091_ANDROID.md) 已在 keex35 模拟器实跑构建运行、中文 IME+TalkBack 组字选词与整段删除重输、读屏、大字体+TalkBack、模拟宽屏/分屏、跨 1100dp 单双列及锁库旧句柄拒绝；键盘切片含未通过项 | Android K107 双停靠未修，[K108](#android-键盘焦点与-escape-路由) 键盘焦点/遮挡/Escape 未通过；精确逐字编辑、完整纯读屏流程/中文语音质量、真平板/真机、宿主 grants/敏感输入/发行签名与独立复核未齐，剩余组合见 Android 证据；其他平台按各切片逐端验收，不由 headless/模拟器结果抵扣；不解禁 GN/writer/真实资料 |
 | [K092](evidence/K092.md) | TODO | Linux-headless 撤权/屏障/私有 MemoryClipboard 与 TSX trace 负控制；[Android](evidence/K092_ANDROID.md) 35 模拟器 debug 包；[Windows](evidence/K092_WINDOWS.md) Server 2022 cloud-hypervisor 虚拟机未签名宿主；[Apple](evidence/K092_APPLE.md) macOS 26.6.2 虚拟机及 iPhone 17 / iOS 26.5 模拟器 ad hoc 包。默认/实验宿主对照，Windows/Apple 原生事件直调 Rust 最小撤权通路已测 | K091 前置未完成，保持 TODO；BLOCKED 项与解除条件见下表。masked TSX 原始 trace 明文、macOS 调度中心不撤权等失败项不变；直调只拒绝旧授权，不等于清除 UI/解密内存。Android 仍经 JS，安全输入/IME/读屏/快解锁/系统剪贴板、真机与发行验收未齐，不能标 DONE |
 | [K093](evidence/K093.md) | DOING | NSH Web Worker bridge 与可复现资源组装；Linux Chrome 156 headless 三样本分页/搜索/单字段编辑/下载、真实 receipt、oracle 5/5；错误口令/立即取消/旧句柄拒绝、Worker 归零与 CSP 事件 0；favicon 404 已定位并保留 | K070/K071 前置未 DONE，验收未齐不能标 DONE；Firefox/Safari/移动 Web、读屏/IME/视觉、多标签、Worker trap 后重启、在途请求中途锁库未验证；Web 屏障 UNSUPPORTED_WEB，Worker 不是秘密隔离边界，下载副本不批准生产 writer |
 | [K106](evidence/PR14_REVIEW.md#b3apple-跨进程整库覆盖风险升级未修复) | TODO | Apple App Group 共享库跨进程整库覆盖风险已登记，尚未实施单写者或协调提交 | 依赖 K009，并须先完成 macOS 双进程双向交错验证；生产写入门禁仍关闭，本任务不阻塞当前合并 |
 | [K107](evidence/K107_ANDROID_TALKBACK.md) | TODO | 单输入框最小复现已独立实跑；默认名称站为全屏祖先，与内部 EditText 分离；变体可迁至包装层但仍未修复；截图、树、实际语音和英文 issue 草稿齐备，草稿未提交 | 依赖 NSH InputBox/祖先无障碍语义映射修复及实测；尚未修复，K091 继续保持 DOING，不以复现解除验收或生产门禁 |
+| [K108](evidence/K091_ANDROID.md#14-android-键盘导航切片2026-12-07) | TODO | aa327bf 已记录 Android 不可见焦点、手机 IME 遮挡聚焦控件、详情焦点落到空名称全屏节点、Esc 不关详情；尚未修复 | 先隔离 TSX 与 NSH 焦点/Escape 路由，再动手，不改固定 NSH；修复后按手机/宽屏键盘证据复测，不以登记解除 K091 验收门禁 |
 
 表中 P0/P1/P2 为紧急度，S/M/L 为相对规模，均不是阶段编号或人日承诺。K068–K089 是个人资料/Web 增量，细化见 [专项计划](PERSONAL_VAULT_PLAN.md)；K090–K096 是 [ADR-0008](0008-nsh-unified-clients.md) 的 NSH 迁移与桌面交付任务，状态以上表为准。
 
@@ -252,6 +253,12 @@ iOS与Android同期设计；[M01–M24专项子任务](MOBILE_SYNC_TASKS.md)从�
 | 编号 | 优先/角色/规模 | 依赖 | 具体工作与交付物 | 验收 |
 | --- | --- | --- | --- | --- |
 | K107 | P0/UI+原生+质量/M | NSH InputBox/祖先无障碍语义映射 | 单输入框最小复现已跑过，默认名称站是全屏祖先而非 InputBox 容器，变体可迁至包装层且仍双停靠；[证据与上游 issue 草稿](evidence/K107_ANDROID_TALKBACK.md)。变体已隔离祖先聚合与包装层语义，待实现名称、角色和编辑动作的单一原生归属，修复后单独提交和复测 | TODO；空值/有值、masked、中文组字、左右划、Tab、读取/编辑和名称更新逐项核对；同一逻辑编辑框不重复停靠，不删名称或隐藏编辑能力规避；K091 继续保持 DOING，不能仅凭任务登记或树有名称验收 |
+
+## Android 键盘焦点与 Escape 路由
+
+| ID | 优先级/角色/规模 | 依赖 | 交付物 | 验收 |
+| --- | --- | --- | --- | --- |
+| K108 | P0/UI+原生+质量/M | 先隔离 TSX 与 NSH 焦点/Escape 路由，再动手，不改固定 NSH | 针对 aa327bf / [K091 §14](evidence/K091_ANDROID.md#14-android-键盘导航切片2026-12-07) 记录的不可见焦点、手机 IME 遮挡聚焦控件、详情焦点落到空名称全屏节点、Esc 不关详情，隔离责任层后修复并单独提交；本次仅登记，无界面改动 | TODO；手机及 ≥1120dp 宽屏复测 Tab/Shift+Tab、DPAD、ENTER/SPACE、Esc；逐项核对可见且不被 IME 遮挡的焦点、详情命名焦点与关闭、列表编辑读回和锁库撤权；保存截图/树/logcat，不把绕过或已有功能状态抵扣失败项 |
 
 ## 任务领取与证据模板
 
