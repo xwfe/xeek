@@ -254,7 +254,7 @@ final class ProviderController: ASCredentialProviderViewController {
                 }
             }
         }
-        Store.log("ext", "list shown hosts=\(hosts) passwords=\(choices.count - passkeys) passkeys=\(passkeys)")
+        Store.log("ext", "list shown hosts=\(services.map { $0.identifier }.joined(separator: ",")) passwords=\(choices.count - passkeys) passkeys=\(passkeys)")
         message.text = choices.isEmpty ? "没有可用的条目" : "选择要填的条目"
     }
 
