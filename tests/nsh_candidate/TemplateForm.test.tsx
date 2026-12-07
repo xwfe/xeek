@@ -1,8 +1,10 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openApp as open, openSized } from "./open";
 
 for (const width of [390, 900, 1280]) {
   test(`页头新增四页一致并恢复键盘焦点 ${width}`, async () => {
-    const app = await open("./App.tsx", { platform: "linux", width, height: 900 });
+    const app = await openSized("./App.tsx", { platform: "linux", width, height: 900 });
+    if (!app) return;
     expect(app.shows("id:app-header")).toBe(true);
     for (let index = 0; index < 4; index++) {
       await app.press(`id:tab-${index}`);
@@ -84,7 +86,8 @@ test("表单锁库撤权并清空，宿主撤权也清空", async () => {
 });
 
 test("表单 Escape 从输入框关闭并把键盘焦点还给新增", async () => {
-  const app = await open("./App.tsx", { platform: "linux", width: 1280, height: 900 });
+  const app = await openSized("./App.tsx", { platform: "linux", width: 1280, height: 900 });
+  if (!app) return;
   await app.press("id:new-open");
   await app.type("id:form-title", "合成键盘预览");
   await app.keyboard.press("escape");

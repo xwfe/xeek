@@ -10,6 +10,10 @@
 
 固定 NSH `2f51d861`、API 35 的 `keex35` 上独立打包单输入框，空值/有值均出现名称与编辑分离的两个 TalkBack 停靠，原生输入及清空可用。实际名称站是全屏 FrameLayout 祖先，不是日志已证明直接停靠 InputBox 包装层；已据此修正未提交的 issue 草稿和修复边界。截图、树、实际 SpeechController/TTS 回调及音轨摘要见 [K107 第 6 节](evidence/K107_ANDROID_TALKBACK.md#6-2026-12-07独立最小示例实测)。未改 NSH 或其固定版本、未提上游 issue；仅模拟器调试包复现，未修复，K107 TODO、K091 DOING，生产写入门禁不变。
 
+## 2026-12-07：K008/K091 Apple 复核修正
+
+按复核把 NSH 原生目标的视口/平台/lifecycle 注入改成可计数：`openSized` 与 `Lifecycle` 的原生不支持分支记录 `NSH_SKIP`，视口回退记录 `NSH_FALLBACK`；不再把提前 return 混算为实跑通过。K008 候选列表日志改为只记 `URL.host` 主机名。复跑 `python3.12 -B scripts/check.py` 5 组/63 项、Apple credential 单测 4/4、秘密扫描 517 文件 0 命中、K008 构建通过；NSH macOS `--foreground` 48 条运行器通过 = 47 实跑 + 1 跳过，iOS 48 条 = 30 实跑通过 + 13 跳过，另有 5 条实跑失败（清单见 K091_APPLE §9）。`--target` 48 与无目标 69 的差 21 是 Rust crate 20 lib + 1 host_revoke。K008 iOS 模拟器 AutoFill 仍以 `web-user-2` 实填通过；生产 KDBX 写门禁未动，无推送/PR，增量 bundle 供复核。
+
 ## PR #17：p10 附件归一表有效期
 
 确认删除释放的附件编号会被新内容复用，旧归一表导致历史串内容，并可能漏报当前版本冲突。将表的构造移到删除阶段结束后，覆盖其全部使用点；新增两项先红后绿回归，同时核对内存与保存重开后的附件内容。九补丁 merge 25、API 16、oracle 8 项通过，官方 Sync 仍 13 同/1 差；未变输入沿用上一轮门禁，Dart 缺失与 worktree 缓存软链接限制保留，不报告全套新重跑或全绿。见 [K003_RUST_PATCH §17](evidence/K003_RUST_PATCH.md#17-pr-17p10-附件归一表有效期)。K003 DOING、K009 TODO，生产 merge/writer 门禁关闭，无新增依赖。

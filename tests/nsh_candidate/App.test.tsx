@@ -1,4 +1,5 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openApp as open, openSized } from "./open";
 
 test("五导航图文与未接入分类", async () => {
   const app = await open("./App.tsx", { width: 390, height: 844 });
@@ -26,7 +27,8 @@ test("五导航图文与未接入分类", async () => {
 
 for (const width of [719, 720, 1099, 1100]) {
   test(`布局断点 ${width}`, async () => {
-    const app = await open("./App.tsx", { width, height: 900 });
+    const app = await openSized("./App.tsx", { width, height: 900 });
+    if (!app) return;
     expect(app.shows(width < 720 ? "id:nav-bottom" : "id:nav-sidebar")).toBe(true);
     await app.press("id:tab-3");
     expect(app.shows("id:category-single")).toBe(true);
