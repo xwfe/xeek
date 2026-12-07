@@ -29,7 +29,7 @@
 | [K093](evidence/K093.md) | DOING | NSH Web Worker bridge 与可复现资源组装；Linux Chrome 156 headless 三样本分页/搜索/单字段编辑/下载、真实 receipt、oracle 5/5；错误口令/立即取消/旧句柄拒绝、Worker 归零与 CSP 事件 0；favicon 404 已定位并保留 | K070/K071 前置未 DONE，验收未齐不能标 DONE；Firefox/Safari/移动 Web、读屏/IME/视觉、多标签、Worker trap 后重启、在途请求中途锁库未验证；Web 屏障 UNSUPPORTED_WEB，Worker 不是秘密隔离边界，下载副本不批准生产 writer |
 | [K106](evidence/PR14_REVIEW.md#b3apple-跨进程整库覆盖风险升级未修复) | TODO | Apple App Group 共享库跨进程整库覆盖风险已登记，尚未实施单写者或协调提交 | 依赖 K009，并须先完成 macOS 双进程双向交错验证；生产写入门禁仍关闭，本任务不阻塞当前合并 |
 | [K107](evidence/K107_ANDROID_TALKBACK.md) | TODO | 单输入框最小复现已独立实跑；默认名称站为全屏祖先，与内部 EditText 分离；变体可迁至包装层但仍未修复；截图、树、实际语音和英文 issue 草稿齐备，草稿未提交 | 依赖 NSH InputBox/祖先无障碍语义映射修复及实测；尚未修复，K091 继续保持 DOING，不以复现解除验收或生产门禁 |
-| [K108](evidence/K091_ANDROID.md#14-android-键盘导航切片2026-12-07) | TODO | aa327bf 已记录 Android 不可见焦点、手机 IME 遮挡聚焦控件、详情焦点落到空名称全屏节点、Esc 不关详情；尚未修复 | 先隔离 TSX 与 NSH 焦点/Escape 路由，再动手，不改固定 NSH；修复后按手机/宽屏键盘证据复测，不以登记解除 K091 验收门禁 |
+| [K108](evidence/K108_ANDROID_KEYBOARD.md) | DOING | 已有详情外焦点 headless 失败回归与解绑/重开测试；Escape 改用 always keymap，71/71，keex35 手机/模拟宽屏返回列表；其余焦点与 IME 项仍待修复或隔离 | 先隔离 TSX 与 NSH 焦点/Escape 路由，再动手，不改固定 NSH；导航 TSX 焦点样式配置缺口已定位但未改，详情原生焦点与 IME 路由未定；完整手机/宽屏键盘验收未过 |
 
 表中 P0/P1/P2 为紧急度，S/M/L 为相对规模，均不是阶段编号或人日承诺。K068–K089 是个人资料/Web 增量，细化见 [专项计划](PERSONAL_VAULT_PLAN.md)；K090–K096 是 [ADR-0008](0008-nsh-unified-clients.md) 的 NSH 迁移与桌面交付任务，状态以上表为准。
 
@@ -258,7 +258,7 @@ iOS与Android同期设计；[M01–M24专项子任务](MOBILE_SYNC_TASKS.md)从�
 
 | ID | 优先级/角色/规模 | 依赖 | 交付物 | 验收 |
 | --- | --- | --- | --- | --- |
-| K108 | P0/UI+原生+质量/M | 先隔离 TSX 与 NSH 焦点/Escape 路由，再动手，不改固定 NSH | 针对 aa327bf / [K091 §14](evidence/K091_ANDROID.md#14-android-键盘导航切片2026-12-07) 记录的不可见焦点、手机 IME 遮挡聚焦控件、详情焦点落到空名称全屏节点、Esc 不关详情，隔离责任层后修复并单独提交；本次仅登记，无界面改动 | TODO；手机及 ≥1120dp 宽屏复测 Tab/Shift+Tab、DPAD、ENTER/SPACE、Esc；逐项核对可见且不被 IME 遮挡的焦点、详情命名焦点与关闭、列表编辑读回和锁库撤权；保存截图/树/logcat，不把绕过或已有功能状态抵扣失败项 |
+| K108 | P0/UI+原生+质量/M | 先隔离 TSX 与 NSH 焦点/Escape 路由，再动手，不改固定 NSH | 针对 aa327bf / [K091 §14](evidence/K091_ANDROID.md#14-android-键盘导航切片2026-12-07) 四项问题，已完成 Escape 的失败回归、最小 TSX 修复与 keex35 手机/宽屏对照，关闭释放绑定；[独立证据](evidence/K108_ANDROID_KEYBOARD.md) 记录仍落空的详情焦点、导航样式缺口与 IME 未定边界，未做其他修复 | DOING；其余项及完整手机/≥1120dp 宽屏 Tab/Shift+Tab、DPAD、ENTER/SPACE、Esc 矩阵待复测；逐项核对可见且不被 IME 遮挡的焦点、详情命名焦点与关闭、列表编辑读回和锁库撤权；保存截图/树/logcat，不把 Escape 通过抵扣其他失败项 |
 
 ## 任务领取与证据模板
 

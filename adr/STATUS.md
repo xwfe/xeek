@@ -1,5 +1,11 @@
 # 项目状态
 
+## 2026-12-07：K108 详情 Escape 责任层隔离与最小修复
+
+先以详情外焦点夹具取得两项 headless 断言失败，独立提交后把 EntryDetail 局部按键捕获改为组件 owner 管理的 always keymap；关闭释放与重开测试通过，目录门禁 71/71。固定 NSH 未改，以 CARGO_PROFILE_DEV_DEBUG=0 重建候选，在 keex35 旧包做“详情外不关闭 / 详情内关闭”反证对照；新包手机与模拟 w1120dp 在焦点仍落空名全屏节点时，Escape 均关闭详情并返回摘要。
+
+两档导航不可见焦点仍在；搜索按钮的可见焦点正对照与源码共同定位导航 TSX 样式配置缺口，未实施其他样式修复。详情原生焦点仍待跨层隔离；手机显式唤起 IME 后 Tab 到导航时键盘已隐藏，本轮未复现遮挡，不归功于详情修复，也不强行归因 NSH。截图、树、焦点、配置、输入法/服务转储、logcat 与驱动纠正在 `~/k090-logs/k108-keyboard-isolate/`，见 [K108 Android 键盘证据](evidence/K108_ANDROID_KEYBOARD.md)。原恢复即时断言失败及独立服务绑定确认保留。K108 DOING；只修 Escape 不等于完整键盘验收，K091/K107 与生产写入门禁不变。
+
 ## 2026-12-07：K091 中文 IME 与 TalkBack 联合输入切片
 
 同一 keex35、现有候选 APK，使用预装 Gboard 简体拼音，在 TalkBack 开启的用户名框逐键 hecheng→选“合成”，删除后实际整段为空，再逐键 hefa→选“合法”；修改后清空 UI，再从字段接口读回“合法”。普通锁库清除摘要/字段，另行重解锁后旧 ticket 探针显示“旧句柄已拒绝”。截图已目视复核，只有合成数据；树、实际 TTS/焦点与失败续测记录在 `~/k090-logs/k091-ime-talkback/`，见 [K091 Android 第 15 节](evidence/K091_ANDROID.md#15-中文-ime-与-talkback-联合输入切片2026-12-07)。

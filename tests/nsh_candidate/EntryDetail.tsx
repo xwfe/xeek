@@ -1,4 +1,4 @@
-import { Text, View, type ViewRef } from "nsh";
+import { keymap, Text, View, type ViewRef } from "nsh";
 import { palette } from "./theme";
 import { Button, Card, Row } from "./ui";
 
@@ -15,7 +15,8 @@ export function EntryDetail(props: {
   back: () => void; backLabel?: string; lock: () => void; read: (key: string) => void; toggle: () => void; copy: () => void;
 }) {
   const title = () => props.entry.title.trim() || "（无标题）";
-  return <View testID="entry-detail" accessibilityLabel="条目详情" captureKeys={["escape"]} onKeyDown={event => { if (event.key === "Escape") props.back(); }} style={{ gap: 12 }}>
+  keymap.bind("escape", props.back, { when: "always" });
+  return <View testID="entry-detail" accessibilityLabel="条目详情" style={{ gap: 12 }}>
     <Card>
       <Row>
         <Button testID="detail-back" label={props.backLabel ?? (props.columns ? "关闭详情" : "返回列表")} kind="ghost" onPress={props.back} />
