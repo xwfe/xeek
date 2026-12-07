@@ -76,3 +76,15 @@ fn 列表换查询清理待回焦源码契约回归_不是运行时焦点断言(
     assert!(opening(&source, "testID=\"search\"").contains("onChange={({value})=>changeQuery(value)}"));
     assert!(function_body(&source, "changeQuery").contains("returnFocus=\"\";"));
 }
+
+#[test]
+fn 翻页同词重搜清理待回焦源码契约回归_不是运行时焦点断言() {
+    let source = compact(include_str!("../../VaultPanel.tsx"));
+    assert!(function_body(&source, "page").contains("returnFocus=\"\";"), "翻页或列表同词重搜必须丢弃旧回焦请求");
+}
+
+#[test]
+fn 全局同词重搜清理待回焦源码契约回归_不是运行时焦点断言() {
+    let source = compact(include_str!("../../VaultPanel.tsx"));
+    assert!(function_body(&source, "searchGlobal").contains("returnFocus=\"\";"), "全局同词重搜或分页必须丢弃旧回焦请求");
+}

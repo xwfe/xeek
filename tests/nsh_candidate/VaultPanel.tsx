@@ -85,6 +85,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     if (!ticket) { globalMessage.set("先解锁密码库"); return; }
     const text = globalQuery().trim();
     if (!text) { globalMessage.set("输入标题搜索"); return; }
+    returnFocus = "";
     clearDetail();
     const current = ticket;
     const generation = ++globalEpoch;
@@ -205,6 +206,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     }
   }
   async function page() {
+    returnFocus = "";
     setEditorTarget("");
     rows.set([]);
     if (!ticket) return;
