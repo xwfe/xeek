@@ -16,7 +16,7 @@ function App() {
     <Text>{`返回次数：${closes()}`}</Text>
     <Text>{`外部 Escape：${escapes()}`}</Text>
     {shown() && <EntryDetail entry={{ id: "synthetic-entry", title: "合成条目" }} values={{}} pending={{}} errors={{}}
-      shown={false} message="" heading={() => {}} back={() => { closes.set(closes() + 1); shown.set(false); }}
+      shown={false} message="" focusBack={() => {}} back={() => { closes.set(closes() + 1); shown.set(false); }}
       lock={() => {}} read={() => {}} toggle={() => {}} copy={() => {}} />}
   </View>;
 }

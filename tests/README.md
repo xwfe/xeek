@@ -17,6 +17,7 @@
 | --- | --- |
 | [NSH 固定候选](nsh_candidate/README.md) | K090 固定版本/许可与构建基线；K091 Linux-headless 复用 Rust 核心的类型化合成流程、oracle 与 1k/10k 测量。四原生端与浏览器/视觉缺口另列。 |
 | [详情 Escape](nsh_candidate/DetailEscape.test.tsx) | K108 详情外焦点、关闭解绑/重开与宽屏搜索详情的 Escape 分层关闭回归。 |
+| [详情焦点往返](nsh_candidate/DetailFocus.test.tsx) | K108 390/1280 列表与搜索的返回按钮键盘激活、来源项恢复；不是原生 focused 节点查询。 |
 | [TalkBack 输入框复现](nsh_talkback_repro/README.md) | K107：独立单输入框、公开 API 变体与同宿主原生 EditText 基线；Android 模拟器的实际焦点、语音和树证据，不代表已修复或真机验收。 |
 | [Rust 参考写入](reference_writer/README.md) | 用固定 keepass 0.15.3 对照合成 KDBX 4.1 的读改写。 |
 | [Rust 保留补丁](rust_preservation/README.md) | 应用隔离补丁，验证图标、历史、附件、未知内容及参考客户端往返。需要按锁准备 Cargo 依赖，部分比较需要 KeePassXC CLI。 |

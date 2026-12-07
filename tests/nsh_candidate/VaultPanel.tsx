@@ -31,7 +31,6 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
   const globalOffset = signal(0);
   let globalEpoch = 0;
   const rowRefs = new Map<string, ViewRef>();
-  let headingRef: ViewRef | undefined;
   let returnFocus = "";
   let detailEpoch = 0;
   let passwordEpoch = 0;
@@ -112,13 +111,15 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     passwordShown.set(false);
     detail.set(undefined);
   }
-  function focusHeading(node: ViewRef) {
-    headingRef = node;
+  function focusDetailControl(node: ViewRef) {
     node.focus();
     setAccessibilityFocus(node);
     node.reveal({ vertical: "nearest", animated: false });
   }
-  effect(() => { if (detail() && headingRef) focusHeading(headingRef); });
+  function focusReturnedRow(id: string) {
+    const node = rowRefs.get(id);
+    if (returnFocus === id && node) { returnFocus = ""; focusDetailControl(node); }
+  }
   function openDetail(row: { id: string; title: string }) {
     clearDetail();
     if (props.globalSearch) props.openPassword?.();
@@ -127,8 +128,6 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
   function closeDetail() {
     returnFocus = detail()?.id ?? "";
     clearDetail();
-    const node = rowRefs.get(returnFocus);
-    if (node) { node.focus(); setAccessibilityFocus(node); node.reveal({ vertical: "nearest", animated: false }); }
   }
   async function readDetail(key: string) {
     const entry = detail();
@@ -303,7 +302,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     <View style={{ flexDirection: props.columns ? "row" : "column", gap: 20 }}>
     {props.globalSearch && (!detail() || props.columns) && <GlobalSearch query={globalQuery()} rows={globalRows()} message={globalMessage()} offset={globalOffset()} busy={globalBusy()} unlocked={unlocked()}
       change={changeGlobal} search={start => void run(() => searchGlobal(start))} close={closeGlobal} escape={() => detail() ? closeDetail() : closeGlobal()} lock={lock} open={openDetail}
-      rowRef={(id, node) => { rowRefs.set(id, node); if (returnFocus === id) { returnFocus = ""; node.focus(); setAccessibilityFocus(node); } }} />}
+      rowRef={(id, node) => { rowRefs.set(id, node); }} rowReady={focusReturnedRow} />}
     {!props.globalSearch && props.active !== false && (!detail() || props.columns) && <View style={{ flex: props.columns ? 1 : undefined, minWidth: 0, gap: 12 }}>
     <Card title="密码库">
       <View style={{ flexDirection: "row", padding: 3, borderRadius: 10, backgroundColor: palette().raised }}>
@@ -364,7 +363,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
         {rows().map((row, index) => (
           <View testID={`summary-row-${index}`} role="button" focusable accessibilityLabel={`查看${row.title.trim() || "（无标题）"}的详情`}
             accessibilityState={{ selected: detail()?.id === row.id }} onPress={() => openDetail(row)}
-            ref={node => { rowRefs.set(row.id, node); if (returnFocus === row.id) { returnFocus = ""; node.focus(); setAccessibilityFocus(node); } }}
+            ref={node => { rowRefs.set(row.id, node); }} onLayout={() => focusReturnedRow(row.id)}
             focusStyle={{ borderWidth: 2, borderColor: palette().accent }}
             style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: palette().line, backgroundColor: detail()?.id === row.id ? palette().soft : "transparent" }}>
             <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: palette().soft }}>
@@ -382,7 +381,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     </View>}
     {detail() && <View style={{ flex: props.columns ? 1 : undefined, minWidth: 0 }}>
       <EntryDetail entry={detail()!} values={detailValues()} pending={detailPending()} errors={detailErrors()} shown={passwordShown()} message={detailMessage()} columns={props.columns}
-        heading={focusHeading} back={closeDetail} backLabel={props.globalSearch ? "返回搜索" : undefined} lock={lock} read={key => void run(() => readDetail(key))} toggle={togglePassword} copy={() => void run(copyDetail)} />
+        focusBack={focusDetailControl} back={closeDetail} backLabel={props.globalSearch ? "返回搜索" : undefined} lock={lock} read={key => void run(() => readDetail(key))} toggle={togglePassword} copy={() => void run(copyDetail)} />
     </View>}
     {!detail() && !props.globalSearch && props.active !== false && <View style={{ flex: props.columns ? 1 : undefined, gap: 12 }}>
     <Card title="首条用户名">

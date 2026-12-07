@@ -6,7 +6,7 @@ import { palette } from "./theme";
 export function GlobalSearch(props: {
   query: string; message: string; rows: { id: string; title: string }[]; offset: number; busy: boolean; unlocked: boolean;
   change: (text: string) => void; search: (offset: number) => void; close: () => void; escape: () => void; lock: () => void;
-  open: (row: { id: string; title: string }) => void; rowRef: (id: string, node: ViewRef) => void;
+  open: (row: { id: string; title: string }) => void; rowRef: (id: string, node: ViewRef) => void; rowReady: (id: string) => void;
 }) {
   keymap.bind("escape", props.escape, { when: "always" });
   return <View testID="global-search" style={{ flex: 1, minWidth: 0 }}>
@@ -26,7 +26,7 @@ export function GlobalSearch(props: {
       {props.rows.length > 0 && <Text testID="global-group" style={{ fontSize: 13, fontWeight: "600", color: palette().text }}>密码库条目</Text>}
       <Scroll testID="global-results" style={{ height: Math.min(props.rows.length, 6) * 64, borderRadius: 10, backgroundColor: palette().raised }}>
         {props.rows.map((row, index) => <View testID={`global-result-${index}`} role="button" focusable
-          ref={node => props.rowRef(row.id, node)} accessibilityLabel={`密码库条目：${row.title.trim() || "（无标题）"}，打开条目`}
+          ref={node => props.rowRef(row.id, node)} onLayout={() => props.rowReady(row.id)} accessibilityLabel={`密码库条目：${row.title.trim() || "（无标题）"}，打开条目`}
           onPress={() => props.open(row)} focusVisibleStyle={{ borderColor: palette().accent }}
           style={{ minHeight: 64, gap: 4, padding: 10, borderWidth: 2, borderColor: "transparent", borderRadius: 8 }}>
           <Text style={{ fontSize: 16, color: palette().text }}>{row.title.trim() || "（无标题）"}</Text>

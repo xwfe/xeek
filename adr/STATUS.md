@@ -1,5 +1,11 @@
 # 项目状态
 
+## 2026-12-07：K108 详情命名焦点与原生宿主定位
+
+两档 uiautomator 与 activity top 对照确认：原聚焦列表 Box 卸载后，空名全屏 focused 节点实际是 NshView 宿主；内部 framework 交接调用栈仍未定。先补四例 Enter/来源项恢复失败回归，再以首次 layout 后聚焦返回按钮、结果行 layout 后回焦的最小 TSX 修复，78/78。keex35 手机与 w1120dp 的 Tab/DPAD、返回按钮/Enter 和 Escape 均落到命名按钮并返回同一来源项，截图已核对；见 [K108 §8](evidence/K108_ANDROID_KEYBOARD.md#8-详情命名焦点与关闭回焦2026-12-07)，证据 `~/k090-logs/k108-detail-focus/`。
+
+TalkBack 抽查最后稳定到返回按钮/用户下一站/来源行，但开关详情各有几十毫秒宿主 accessibility focus 回跳，不声称完全无扰动，责任仍未定。预审追加检查发现边框推动导航内容：手机文字右移 2px，宽屏右移 3px（2dp），仅记录未修。原偏好逐字节恢复，设备配置/IME/服务绑定与非 root adbd 复核；首次 baseline IME 即时核对失败及后续恢复证据保留。K108 DOING，IME 复现/分类为下一切片；K091/K107 历史与生产门禁不变。
+
 ## 2026-12-07：K108 导航与样本选择器焦点环
 
 预审补充独立提交 0934ae0：1280dp 搜索详情一次 Escape 只关详情、再次才关搜索，并补测试索引，72/72。随后源码契约红测独立提交 41d0de2；这是源码契约回归，不是运行时焦点样式断言。将 ui.Button 既有边框提取为共享 buttonFocus，导航和三个样本选择器沿用同一 focusStyle / focusVisibleStyle 与主题 token，不改五导航顺序或 NSH；目录门禁 74/74。

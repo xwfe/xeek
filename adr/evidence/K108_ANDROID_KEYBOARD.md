@@ -1,6 +1,6 @@
 # K108 Android 键盘责任层隔离
 
-日期：2026-12-07。任务状态见 [TASKS](../TASKS.md)；背景为 [K091 §14](K091_ANDROID.md#14-android-键盘导航切片2026-12-07)。§1–6 记录详情 Escape 隔离阶段，§7 追加导航/样本选择器焦点环修复；不改固定 NSH，不重写 K091 已冻结的证据和历史结论。
+日期：2026-12-07。任务状态见 [TASKS](../TASKS.md)；背景为 [K091 §14](K091_ANDROID.md#14-android-键盘导航切片2026-12-07)。§1–6 记录详情 Escape 隔离阶段，§7 追加导航/样本选择器焦点环修复，§8 追加详情命名焦点与关闭回焦；不改固定 NSH，不重写 K091 已冻结的证据和历史结论。
 
 ## 1. 范围与环境
 
@@ -164,3 +164,65 @@ RESTORE=PASS (1080x2400/420dpi; original font, IME/subtype/list, night mode; Tal
 ```
 
 最终 SHA256SUMS 覆盖 APK、原图、画廊、树、服务/配置、logcat、脚本与门禁日志。K108 仍 **DOING**：本节只修导航及样本选择器焦点环；空名全屏详情焦点、IME 遮挡责任层及完整键盘验收未完成，不以焦点环通过抵扣。未验实体键盘、真机、发行包，生产 writer、真实库写入和独立复核门禁不变。
+
+## 8. 详情命名焦点与关闭回焦（2026-12-07）
+
+### 8.1 空名节点与卸载证据
+
+本节证据：`~/k090-logs/k108-detail-focus/`。同一 keex35、手机 w411dp 与模拟 w1120dp；先在 `5dc71d0` APK 重采，再以固定 NSH、`CARGO_PROFILE_DEV_DEBUG=0` 打包修复版。磁盘前后约 4.5G；没有清缓存、新建 AVD、安装工具链、修改 NSH 或接触真实资料。模拟器改尺寸，不是真平板。
+
+`baseline-{phone,wide}-{row,opened,closed}.xml` 与同名 `-top.txt.gz` 是 `uiautomator` 和 `dumpsys activity top` 的配对证据，不仅依据 accessibility class 猜节点：
+
+- 打开前 focused owner 为 `summary-row-0`，原生焦点在 `com.longbridge.nsh.Box`；手机对象 `2a8e844`，宽屏 `c364ff3`。打开后，这两个对象分别从同一候选 Activity 的 View Hierarchy 消失。宽屏也有重新创建的左列表，不能因“列表仍看得见”就认为原焦点 View 未卸载。
+- 打开后 XML 的 focused 节点为无 id/text/content-desc 的全屏 `android.widget.FrameLayout`；原生层级中 `.F......` 标志实际落在 `com.longbridge.nsh.NshView{f322361 ...}`，不是其内部 TSX `Box`。两档 bounds 分别为 `[0,0][1080,2400]`、`[0,0][1680,2560]`。Escape 关闭后，旧版仍由同一宿主持有键盘焦点。
+- 只读对照固定 NSH 的 `crates/nsh-platform-android/java/com/longbridge/nsh/NshView.java`：该类继承 FrameLayout，初始化可聚焦，`FOCUS_BEFORE_DESCENDANTS`；`focusForKeyboard()` 在空焦点路径上可以请求宿主焦点。`Mounter.java` 的 `focusManaged()` 又会拒绝未 shown 的目标。因此 ref 阶段请求标题焦点并不保证最终焦点；旧 TSX 同时在 ref/effect 和列表 ref 回调中过早发焦点请求。
+- **已证实的是原焦点 View 消失、最终宿主获得焦点，以及宿主身份。**没有给固定 NSH 或 Android framework 插桩，未证明这次具体由哪个 framework 回退调用或 `focusForKeyboard()` 分支接管，也未证明每次标题请求都恰好被 `isShown()` 门禁丢弃。`hideKeyboardIn()` 只处理 text editor，不能把列表 Box 的交接归因于那条路径。内部交接调用栈仍未定，不据此登记“必须改 NSH”。
+
+### 8.2 先红的行为回归与最小 TSX 修复
+
+新增 [DetailFocus.test.tsx](../../tests/nsh_candidate/DetailFocus.test.tsx)：390/1280 两档、普通列表/全局搜索四例。打开真实详情后，Enter 必须激活返回按钮；下一次 Enter 必须重开来源项；再检查 Escape 关闭与再次 Enter 重开。固定 headless 公开接口没有 focused 节点查询，故这是**键盘激活与往返行为回归，不是原生 focused 节点断言**；实际节点由 Android XML/层级验证。不用源码契约冒充运行时焦点测试。
+
+修复前 `red.log`，四例均在第一次 Enter 后详情仍存在处失败；失败测试先单独提交：
+
+```text
+✗ tests/nsh_candidate/DetailFocus.test.tsx › 详情返回按钮键盘激活与来源项恢复 390 列表 (1.1s)
+    expected true to be false
+    at <anonymous> (tests/nsh_candidate/DetailFocus.test.tsx:19:49)
+error 4 tests: 0 passed, 4 failed (4.6s)
+```
+
+最小修复只用现有 `onLayout`、ViewRef 与 `setAccessibilityFocus`：EntryDetail 在首次 layout 后向 `detail-back` 发一次焦点/无动画 reveal 请求，不再在标题 ref/effect 中请求。关闭时记住来源 id，由普通/搜索结果行的 layout 通知完成回焦，不再消耗尚未挂载行的 ref；恢复成功后清除待回焦 id。详情一次性标记阻止后续布局变化重复抢焦点。Escape owner 生命周期、导航顺序和主题样式不变；专用 Escape 夹具只同步私有回调名，仍刻意保持详情外焦点。
+
+最终全目录（含既有空搜索、字段错误/撤权、Escape 等回归）：
+
+```text
+✓ 78 tests: 78 passed, 0 failed (1m 48s)
+```
+
+### 8.3 Android 键盘与 TalkBack 抽查
+
+`fixed.log` 两档均记录：Tab 到 `summary-row-0` → DPAD_DOWN 到 `summary-row-1` → Enter 打开，focused 为有名称的 `detail-back`；DPAD_RIGHT 到 `detail-lock`，DPAD_LEFT 后 Enter 返回来源行；再 Enter 重开、Escape 关闭，仍返回相同标题的 `summary-row-1`。`fixed-*-{opened,detail-dpad,back-closed,reopened,closed}` 保留截图、树、focused JSON、配置、activity/accessibility/input_method 转储；`detail-gallery.png` 已目视复核，返回/关闭按钮及回焦列表项均可见，只有合成数据。**本场景键盘落点可由 TSX 修复，未改 NSH；未扩称全部键盘验收通过。**
+
+手机另开 TalkBack 抽查。实际 `TYPE_VIEW_ACCESSIBILITY_FOCUSED` 与 TTS fragment 在 `talkback-logcat.txt.gz`，提取到 `talkback-focus-events.json`；采集动作期间不运行 uiautomator，避免 UIAutomation 暂停读屏服务。读屏最后停在“返回列表”；用户 Tab 后停在“锁库”，空闲阶段没有再次返回详情按钮；Escape 后最后停在原 `summary-row-0`。**并非完全无瞬态扰动**：进入时出现“返回列表 → 空名宿主 → 返回列表”（约 26ms），关闭时出现“来源行 → 宿主 → 来源行”（约 52ms）；宿主事件的 `focused=false`，这是 accessibility focus 的短暂同步，不是键盘最终落回宿主。完整零回跳、中文听感与整页读屏未通过本抽查证明，瞬态责任层仍未定，不以最后稳定掩盖中间事件。
+
+为反证这是修复版独有的读屏问题，又临时装回 `5dc71d0` APK，以相同日志设置采集 `baseline-talkback/`：进入详情时 accessibility focus 直接停空名宿主，随后 Tab 到 `global-open`，而非详情返回按钮。最终已重装修复版（`reinstall-fixed.log`）。对照支持最终落点改善，不把它当成瞬态调用链已确认或完全无损证明。
+
+TalkBack 调试日志临时提高 verbosity，原偏好文件逐字节恢复，原服务/触摸探索、IME/子类型/启用列表、字号、夜间模式、尺寸/密度及 non-root adbd 均复核。首轮 baseline 恢复又遇启用 IME 列表即时断言失败；原日志保留，恢复脚本改为先等待读屏绑定再显式恢复 IME，独立复核和修复后两轮恢复均成功，不把首次命令退出码称为通过。
+
+```text
+TALKBACK_PREFERENCES=RESTORED (byte comparison)
+RESTORE=PASS (1080x2400/420dpi reset; original IME/subtype/list, font/night; TalkBack bound/touch exploration; non-root adbd)
+```
+
+### 8.4 聚焦边框是否推动导航内容
+
+按预审备忘另取 `fixed-{phone,wide}-nav-{before,after}`，只改变键盘焦点、不激活导航。“验证”仍未选中；对应 XML、`-nav-geometry.json` 与同绝对坐标裁剪的 `nav-shift-gallery.png` 已核对。**存在轻微位移，不登记无位移通过，也未在本轮改样式：**
+
+| 原生像素 bounds | 聚焦前 | 聚焦后 |
+| --- | --- | --- |
+| 手机 tab-1 | `[216,2169][432,2321]` | `[214,2169][438,2321]` |
+| 手机“验证”文字 | `[292,2262][356,2300]` | `[294,2262][358,2300]` |
+| 宽屏 tab-1 | `[18,314][281,386]` | 不变 |
+| 宽屏“验证”文字 | `[77,337][123,364]` | `[80,337][126,364]` |
+
+手机文字/图标右移 2px（约 0.76dp），项目宽度也变化；宽屏文字/图标右移 3px，即 2dp，与新增 border 占据布局空间相符。焦点环仍可辨，但“无内容位移”未满足，留待后续单独处理。K108 **DOING**：IME 遮挡复现/分类为下一切片，尚未开始修复；读屏瞬态、导航位移及完整键盘矩阵未闭环。K091/K107 冻结历史、生产 writer、真实库写入、真机/发行包/独立复核门禁不变。

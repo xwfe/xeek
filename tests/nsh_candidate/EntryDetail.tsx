@@ -11,15 +11,19 @@ export const detailFields = [
 
 export function EntryDetail(props: {
   entry: { id: string; title: string }; values: Record<string, string>; pending: Record<string, boolean>;
-  shown: boolean; message: string; errors: Record<string, string>; columns?: boolean; heading: (node: ViewRef) => void;
+  shown: boolean; message: string; errors: Record<string, string>; columns?: boolean; focusBack: (node: ViewRef) => void;
   back: () => void; backLabel?: string; lock: () => void; read: (key: string) => void; toggle: () => void; copy: () => void;
 }) {
   const title = () => props.entry.title.trim() || "（无标题）";
+  let back: ViewRef | undefined;
+  let focusPending = true;
   keymap.bind("escape", props.back, { when: "always" });
-  return <View testID="entry-detail" accessibilityLabel="条目详情" style={{ gap: 12 }}>
+  return <View testID="entry-detail" accessibilityLabel="条目详情" onLayout={() => {
+    if (focusPending && back) { focusPending = false; props.focusBack(back); }
+  }} style={{ gap: 12 }}>
     <Card>
       <Row>
-        <Button testID="detail-back" label={props.backLabel ?? (props.columns ? "关闭详情" : "返回列表")} kind="ghost" onPress={props.back} />
+        <Button testID="detail-back" nodeRef={node => { back = node; }} label={props.backLabel ?? (props.columns ? "关闭详情" : "返回列表")} kind="ghost" onPress={props.back} />
         <View style={{ flex: 1 }} />
         <Button testID="detail-lock" label="锁库" kind="ghost" onPress={props.lock} />
       </Row>
@@ -28,7 +32,7 @@ export function EntryDetail(props: {
           <Text accessibilityElementsHidden style={{ fontSize: 22, color: palette().accent }}>{props.entry.title.trim().slice(0, 1) || "无"}</Text>
         </View>
         <View style={{ flex: 1, gap: 4 }}>
-          <View ref={props.heading} testID="detail-heading" role="header" focusable accessibilityLabel={`条目详情：${title()}`}
+          <View testID="detail-heading" role="header" focusable accessibilityLabel={`条目详情：${title()}`}
             focusVisibleStyle={{ borderColor: palette().accent }} style={{ borderWidth: 1, borderColor: "transparent", borderRadius: 6, padding: 2 }}>
             <Text style={{ fontSize: 24, fontWeight: "700", color: palette().text }}>{title()}</Text>
           </View>
