@@ -37,6 +37,14 @@ fn 导航源码契约回归_不是运行时焦点样式断言() {
 }
 
 #[test]
+fn 导航占位边框源码契约回归_不是运行时位移断言() {
+    let source = compact(include_str!("../../App.tsx"));
+    let tab = opening(&source, "testID={`tab-${index}`}");
+    assert!(tab.contains("borderWidth:2"), "导航常态必须预留 2dp 边框");
+    assert!(tab.contains("borderColor:\"transparent\""), "导航常态边框必须透明");
+}
+
+#[test]
 fn 样本选择器源码契约回归_不是运行时焦点样式断言() {
     let source = compact(include_str!("../../VaultPanel.tsx"));
     for id in ["sample-baseline", "sample-1000", "sample-10000"] {
