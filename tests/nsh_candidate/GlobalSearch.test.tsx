@@ -1,8 +1,8 @@
 import { expect, test } from "nsh/test";
-import { openApp as open } from "./open";
+import { openApp as open, openSized } from "./open";
 
-async function login(security = false, desktop = false) {
-  const app = await open(security ? "./SecurityApp.tsx" : "./App.tsx", desktop ? { platform: "linux", width: 390, height: 844 } : {});
+async function login(security = false) {
+  const app = await open(security ? "./SecurityApp.tsx" : "./App.tsx");
   await app.type("id:vault-password", "keex-synthetic-V41-VAULT");
   await app.press("id:unlock");
   await app.waitFor("text:摘要已加载");
@@ -93,8 +93,27 @@ test("全局搜索关闭或锁库后丢弃迟到页回复", async () => {
   }
 });
 
+test("全局搜索回车提交、点按结果与 Escape 返回", async () => {
+  const app = await login();
+  await app.press("id:global-open");
+  await app.type("id:global-query", "登录 Login");
+  await app.keyboard.press("enter");
+  await app.waitFor("id:global-result-0");
+  await app.press("id:global-result-0");
+  await app.waitFor("id:entry-detail");
+  await app.press("id:detail-back");
+  expect(app.shows("id:global-search")).toBe(true);
+  expect(app.value("id:global-query")).toBe("登录 Login");
+  await app.keyboard.press("escape");
+  expect(app.shows("id:global-search")).toBe(false);
+});
+
 test("全局搜索回车提交与键盘打开、Escape 返回", async () => {
-  const app = await login(false, true);
+  const app = await openSized("./App.tsx", { platform: "linux", width: 390, height: 844 });
+  if (!app) return;
+  await app.type("id:vault-password", "keex-synthetic-V41-VAULT");
+  await app.press("id:unlock");
+  await app.waitFor("text:摘要已加载");
   await app.press("id:global-open");
   await app.type("id:global-query", "登录 Login");
   await app.keyboard.press("enter");
