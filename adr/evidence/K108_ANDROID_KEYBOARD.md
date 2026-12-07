@@ -260,6 +260,10 @@ RESTORE=PASS (1080x2400/420dpi reset; original IME/subtype/list, font/night; Tal
 
 ### 9.3 TSX / NSH 边界：未定，未修复
 
+源码依据补充：固定 `Mounter.java::inputFocused` 只在 InputBox 获焦时设置 `this.focused = input`，失焦置空；`keyboard(int screenTop)` 使用 `focused == null ? null : scrollAround(focused)`，没有聚焦输入框就不为新按钮选取 ScrollBox，且仅对该输入框外层 scroll 执行 `setContentPaddingBottom(covered)`。NshView.publishEnvironment 在 `ime != keyboard` 时才调用 mounter.keyboard；不能仅因 TSX 子 Scroll 已缩短，就推定原生 covered 已重算为 0。对应只读快照保存在 `~/k090-logs/k108-ime-tsx/sources/`，没有插桩固定 NSH。
+
+本节的主问题是**软键盘开着，同时用硬件 Tab/DPAD（adb 注入）移动焦点**；它与纯触屏点按钮/拖动的焦点、dismiss 和 keyboardShouldPersistTaps 路由不同。本轮不从硬件 Tab 结果外推纯触屏失败或通过；隐藏键盘后的按钮可见也不是等价修复。
+
 - 固定 NSH 的 AppActivity 创建 NshView，并经 DevActivity.edgeToEdge 设置 decorFitsSystemWindows(false)。NshView 的默认 resize 选择、onApplyWindowInsets/publishEnvironment、onSizeChanged 与 KeyboardAnimation 都已处理；API 35 从 Type.ime 取 bottom 并发 Native.environment，不能称 NSH 完全没有 insets 支持。运行窗口是 AppActivity，转储含 resize/IME source；具体 Java 方法调用没有插桩，源码派发链与运行几何分开陈述。
 - 反证“inset 没送到 TSX”：当前头从 IME 顶边 2337 到 1517，滚动内容 native Box 高度从 2174 到 2994，恰增 820px，内部固定内容高度不变；NshView 仍为 1080×2400、Scroll viewport 仍为 1080×1802。与 App 内容层 `paddingBottom: env(keyboard-inset-height)` 消费相符，避让量进了内容而不是缩短 viewport；这是几何证据，不是 Java 调用追踪。
 - App 已用 safeArea；底栏只用 safeArea.bottom，未用 IME inset，且处于主 Scroll 外。VaultPanel 的普通字段/读取操作没有显式 reveal；已有 focusDetailControl.reveal 只用于详情往返，本轮没有执行。
@@ -274,3 +278,40 @@ RESTORE=PASS (1080x2400/420dpi reset; original IME/subtype/list, font/night; Tal
 DetailFocus 四例重开详情增加标题断言，并固定普通列表查询，确认返回/重开同一“登录 Login”而非仅有详情容器。VaultPanel 在普通/全局换查询、关闭全局上下文及 clearUi（含锁库/撤权）时清空 returnFocus，避免未消费的旧行请求跨上下文遗留；正常关闭详情仍只在匹配来源行 layout 时消费一次。
 
 新增三项 **待回焦清理源码契约回归，不是运行时焦点断言**，检查 UI 查询回调接入与查询/锁库清理；修复前 3 failed，修复后与四例真实键盘重开标题回归一并进入全目录门禁。公开 headless API 无 focused 节点查询，本轮未复现原生快速事件时序中的旧行抢焦点，不以源码守卫冒充该时序已通过。日志在 `~/k090-logs/k108-detail-followup/`。未重建 APK/重做读屏或宽屏 onLayout 抽查；新增清理行为原生未验证。导航透明常态边框为可选项，本轮不做，保留位移记录。§8.3 的标题语境丢失、手机单次瞬态与宽屏依赖均仍未闭环。
+
+## 11. IME 外层 TSX 单轮实验（2026-12-07）
+
+### 11.1 唯一变体与源码契约
+
+从 130f731 同分支开始，磁盘先查约 4.2G；只尝试一个 TSX 变体：把 App 的 `env(keyboard-inset-height)` 从 Scroll 内部内容 View 移到包住主内容和导航的最外层 View。底栏原已在该容器内，无须改导航顺序或隐藏底栏；未修改固定 NSH、IME、工具链或 AVD，仅使用合成数据。
+
+先补 **外层键盘避让源码契约回归，不是运行时可见性断言**：检查外层开标签消费 inset 且整页只消费一次。`red.log` 为 1 failed，移动后 `contract-experiment-green.log` 为 1 passed。它只证明必要配置，不覆盖原生 padding、布局/reveal 时序或 TalkBack。因原生验收未通过，**App 实验与该实验契约均已撤掉，没有提交失败代码或把契约绿当修复通过**；原补丁保留在 `experiment.patch`、`app-experiment.patch`。
+
+证据：`~/k090-logs/k108-ime-tsx/`，含 APK、脚本、只读源码快照、原始错误/续测、截图/XML、focused 节点、activity/window/accessibility/input_method、logcat 与 SHA256SUMS。设置 `CARGO_PROFILE_DEV_DEBUG=0` 后打包；首命令遗漏 ABI，进入默认 ARM 构建后停止，保留日志，随后明确 x86_64。只有一个实验 APK，SHA-256：`447beaff90fe36c51b3092d7a38f1daf1a4d0a1a72ca0784532b7e490df3c697`，debug 密钥签名，不是发行验收。
+
+### 11.2 验收结果：未通过
+
+| 场景 | 实际结果 | 判定 |
+| --- | --- | --- |
+| 手机，TalkBack 实际绑定，完整 Gboard 顶边 y=1517 | Scroll viewport 从原 1802px 缩到 919px；读取 `[81,691][535,807]`，底栏密码 `[0,1286][224,1438]`、验证 `[214,1286][438,1438]`，Tab/DPAD 后全部在键盘上方 | 读取/底栏露出这一项达到，但不能单项抵扣其余验收 |
+| 同一完整 IME / 919px viewport 下回字段 | 字段原本已完整可见 `[116,1013][965,1124]`，聚焦输入后变为 `[116,552][965,663]`，额外上移 461px；字段高度、viewport 与 IME 顶边未变 | 未达到输入框不额外顶起；具体滚动调用未插桩 |
+| 追加仅 Shift+Tab 的反证，不输入文字 | IME 从工具条态 y=2337 打开到 y=1517，native InputBox 内部编辑器仍有 `.F......`；此时 XML 无可见 field/聚焦节点，截图显示字段已被缩短 viewport 下缘裁掉，后续 Tab 到读取才露出 | 输入框首次打开与布局后的 reveal 闭环仍失败，不能把树无 focused 当成原生焦点丢失 |
+| 手机，明确清空 enabled_accessibility_services 并关总开关 | 转储确实无绑定 TalkBack；字段、读取和导航可达，但 Gboard 全键盘未打开，IME 顶边仅 y=2337 | 已跑真关服务路径，但不算完整软键盘同初态验收通过 |
+| 模拟 w1120dp / 240dpi，服务真关 | 仍是双列与同序侧栏，读取和导航 Tab/DPAD 可达；IME 仅底部 48px，不是完整软键盘 | 只作宽屏非完整 IME 回归抽查，不扩称宽屏完整 IME 通过 |
+| 收拢完整键盘 | 点 Gboard 收起控件后成为工具条态，IME 顶边 y=2337；底栏从零 inset 冷启动的 y=2169 移到 y=2106，viewport 从 1802 变 1739，仍残留 63px 根层缩量 | 未拿到“收起后无残留空白”的完整闭环，不把工具条态冒充零 inset |
+
+`experiment-gallery.png` 与对应原图已目视核对，均为公开合成数据。首轮 KEYCODE_BACK 后候选不在导树中，该阶段捕获断言失败，不算“键盘正常收起”；后续改从 IME 控件收拢，原错误保留。续测脚本首次模块同名循环导入失败，修正导入后才取得后续记录；仅更改仓库外驱动，没有第二个 TSX 方案。
+
+### 11.3 责任与去向
+
+本轮证明“内容 padding 改根层 padding”能缩短 Scroll、露出按钮/底栏，但**未证明不会重复避让或漏掉重布局后的输入框露出**。尝试反驳额外移位是否仅由键入引起时，仅 Shift+Tab 也记录到输入框仍有原生焦点但不可见，不能将全部问题归结为录入文本长度。
+
+固定源码中，Mounter.keyboard 在输入框周围设置 padding 并 post revealFocused；NshView 先在 `ime != keyboard` 分支调用它，再发布环境。子 Scroll 因 TSX inset 重布局不等于再次经过该分支，不能假设 covered 必然重算为 0。源码路径、实际 viewport 缩短和输入框异常相符，但本轮没有跟踪每次函数调用/原生 padding 数值，**“旧 padding 未及时重算或 reveal 早于子布局”仍是候选机制，不冒充已证实根因**。
+
+按单轮实验失败的边界，撤掉实验并转独立 **K109 TODO：需 NSH 的 IME 避让复核/修复**，不改本地固定 NSH。这个去向不等于已经排除所有其他 TSX 方案；应由原生层跟踪输入框、普通按钮、子 Scroll 重布局、padding 和 reveal 的顺序，再验证完整 IME 下的真开/真关读屏、手机/宽屏与收起恢复。纯触屏点击表单另验，本轮硬件 Tab/DPAD 结果不外推。
+
+### 11.4 保留的小修与恢复
+
+翻页/列表同词重搜共用 `page()`，全局同词重搜/分页共用 `searchGlobal()`；两处新增清空 returnFocus，不等查询文字变化才丢弃旧来源行。两项 **同词重搜清理待回焦源码契约回归，不是运行时焦点断言** 修复前均失败；与既有详情重开、搜索空值/错误、锁库撤权一起进入最终目录门禁。只保留这项独立小修，未用源码契约宣称原生快速事件竞争已复现/修复。
+
+最终装回实验前设备 APK（628295b 阶段，SHA-256 `11d119615d1c54c86f84768bedceecc41d7e4cd0849f759d0734306585698967`）；130f731 及本轮回焦清理没有另行重建到恢复包，不混称最新版 APK。恢复原 IME/子类型/启用列表、TalkBack 服务绑定/触摸探索、字号/夜间模式、手机尺寸/密度与 non-root adbd；原始恢复输出保存。固定 CLI 和两个缓存软链接均保留，结束约 4.0G。K108 **DOING**，K109 **TODO**；详情读屏标题语境、单次瞬态、导航位移、完整矩阵和既有生产门禁仍未闭环。
