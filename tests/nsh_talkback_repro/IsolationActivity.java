@@ -22,6 +22,7 @@ public final class IsolationActivity extends Activity {
         super.onCreate(state);
         getWindow().setDecorFitsSystemWindows(false);
         view = new NshView(this);
+        if (!view.setGrantedCapabilities("{}")) throw new IllegalStateException("capabilities");
         String variant = getIntent().getStringExtra("variant");
         if ("host-no-focus".equals(variant)) {
             view.setFocusableInTouchMode(false);
@@ -34,7 +35,7 @@ public final class IsolationActivity extends Activity {
         view.setParams(Collections.singletonMap("variant", variant));
         setContentView(view);
         view.getViewTreeObserver().addOnGlobalLayoutListener(() -> dump(view));
-        view.loadAssetBundle("nsh");
+        if (!view.loadAssetBundle("nsh")) throw new IllegalStateException("bundle");
     }
 
     private void dump(View v) {

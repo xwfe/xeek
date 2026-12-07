@@ -199,7 +199,7 @@ APK SHA-256：`9e85c97d8b1e7a7c237acf8e80780c1409a646b9ebddbff8a7d14a36ad33a58f`
 
 ### 同宿主输入与方法
 
-使用 [Isolation.tsx](../../tests/nsh_talkback_repro/Isolation.tsx)、[IsolationActivity.java](../../tests/nsh_talkback_repro/IsolationActivity.java)、[独立 manifest](../../tests/nsh_talkback_repro/IsolationManifest.xml) 和 [打包脚本](../../tests/nsh_talkback_repro/build_isolation.py)，步骤见 [复跑说明](../../tests/nsh_talkback_repro/README.md)。独立调试包 `dev.keex.talkbackisolate` 只注册一个 app 自有原生 EditText 组件，使用公开 NshView 构造、setParams、registerComponent、loadAssetBundle；不修改 NSH、无反射或内部字段操作。仍为固定 `2f51d861`、同一 keex35/API 35/420 dpi/字号 1.0，空 capabilities，无真实数据或新依赖。
+使用 [Isolation.tsx](../../tests/nsh_talkback_repro/Isolation.tsx)、[IsolationActivity.java](../../tests/nsh_talkback_repro/IsolationActivity.java)、[独立 manifest](../../tests/nsh_talkback_repro/IsolationManifest.xml) 和 [打包脚本](../../tests/nsh_talkback_repro/build_isolation.py)，步骤见 [复跑说明](../../tests/nsh_talkback_repro/README.md)。独立调试包 `dev.keex.talkbackisolate` 只注册一个 app 自有原生 EditText 组件，使用公开 NshView 构造、setGrantedCapabilities、setParams、registerComponent、loadAssetBundle；不修改 NSH、无反射或内部字段操作。仍为固定 `2f51d861`、同一 keex35/API 35/420 dpi/字号 1.0，空 capabilities，无真实数据或新依赖。审查后宿主显式授予 `{}` 白名单；上表 apk 实测时宿主未设置授予（按 nsh.json 的空声明运行，授权集同为空），源码因此与已登记 apk 相差这一行，未重新实测。
 
 每个空值变体启动后核对前台包、TalkBack bound、touch exploration 与键盘隐藏；右划 4 次、左划 4 次，每步等待语音空闲并截图，最后才导出 XML。按手势标记后的本包 AccessibilityFocused 事件统计不同语义节点，剔除启动窗口切换、应用标题和边界提示音，不把绕回同一节点计新站。Java 的只读 `K107_TREE` 日志补充 XML 未提供的 native class、importance mode、screenReaderFocusable 等属性；焦点事件与 native 节点按 class/bounds/ID 对照，不凭类名猜测。
 
