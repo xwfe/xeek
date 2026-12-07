@@ -80,7 +80,7 @@ export function Button(props: {
   const quiet = props.kind === "quiet";
   return (
     <View ref={props.nodeRef} testID={props.testID} role="button" focusable disabled={props.disabled} accessibilityState={{ disabled: !!props.disabled, selected: props.selected, expanded: props.expanded }} accessibilityLabel={props.accessibilityLabel ?? props.label} onPress={props.onPress}
-      activeStyle={{ opacity: 0.6 }} focusStyle={props.visibleFocus ? undefined : { borderWidth: 2, borderColor: primary ? palette().accentText : palette().accent }} focusVisibleStyle={{ borderWidth: 2, borderColor: primary ? palette().accentText : palette().accent }} style={{
+      activeStyle={{ opacity: 0.6 }} focusStyle={props.visibleFocus ? undefined : buttonFocus(primary)} focusVisibleStyle={buttonFocus(primary)} style={{
       opacity: props.disabled ? 0.5 : 1, flex: props.grow ? 1 : undefined, minHeight: quiet ? 36 : 44, paddingHorizontal: 14, borderRadius: 10,
       alignItems: "center", justifyContent: "center",
       borderWidth: primary || quiet ? 0 : 1, borderColor: palette().line,
@@ -90,6 +90,8 @@ export function Button(props: {
     </View>
   );
 }
+
+export const buttonFocus = (primary = false) => ({ borderWidth: 2, borderColor: primary ? palette().accentText : palette().accent });
 
 export const fieldStyle = () => ({
   minHeight: 44, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, fontSize: 15,

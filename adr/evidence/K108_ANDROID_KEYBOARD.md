@@ -1,6 +1,6 @@
 # K108 Android 键盘责任层隔离
 
-日期：2026-12-07。任务状态见 [TASKS](../TASKS.md)；背景为 [K091 §14](K091_ANDROID.md#14-android-键盘导航切片2026-12-07)。本轮只修候选实验页 Escape，不改固定 NSH，不重写 K091 已冻结的证据和历史结论。
+日期：2026-12-07。任务状态见 [TASKS](../TASKS.md)；背景为 [K091 §14](K091_ANDROID.md#14-android-键盘导航切片2026-12-07)。§1–6 记录详情 Escape 隔离阶段，§7 追加导航/样本选择器焦点环修复；不改固定 NSH，不重写 K091 已冻结的证据和历史结论。
 
 ## 1. 范围与环境
 
@@ -110,3 +110,57 @@ CARGO_PROFILE_DEV_DEBUG=0 "$HOME/nsh-k090/target/debug/nsh" package \
 其余提交门禁为 `python3.12 -B scripts/check.py`、`python3.12 -B tests/secret_scan/scan.py`（index）和三份变更文档链接检查；原始输出分别为 `check.log`、`index.json`、`doc-links.log`。另行 worktree 扫描不以 index 结果代替，既有缓存软链接限制单列记录。
 
 K108 保持 **DOING**：已实际实现并验证 Escape，但其余焦点/IME 项、手机/宽屏完整键盘矩阵未完成，不能标 DONE。K091 既有行与历史 STATUS 不改，K091 DOING、K107 TODO 不变。未验真机、实体键盘、发行包、独立安全复核，也未重跑完整字段编辑/锁库原生流程或 Dart oracle；生产 writer 和真实库写入门禁保持关闭。
+
+## 7. 导航与样本选择器可见焦点环（2026-12-07）
+
+本节接续 §5 的 TSX 样式缺口；该历史表的“未改”是隔离阶段状态，不代表本节修复后的状态。先有预审补充独立提交 `0934ae0`：1280dp 搜索详情 Escape 分层关闭、测试索引与 keymap 叠栈说明，目录门禁 72/72；再有源码契约红测独立提交 `41d0de2`，最后才修改样式。
+
+### 7.1 源码契约回归，不是运行时焦点样式断言
+
+固定 NSH `app.viewStyle()` 仅暴露背景色及透明度，headless 不绘制截图。经确认采用 [focus_contract.rs](../../tests/nsh_candidate/rust/src/focus_contract.rs) 的**源码契约回归，不是运行时焦点样式断言**；真实焦点环可见性以 keex35 截图为准。
+
+契约去除空白、定位目标 JSX 开标签，不绑定行号或排版：五导航共享模板与三个样本选择器均使用 `focusStyle` / `focusVisibleStyle` 的 `buttonFocus()`；搜索按钮所属 ui.Button 使用同一 helper，helper 保留既有 2dp 边框和 `palette().accent` / 主操作 `accentText` token。它不能证明原生焦点是否到达或边框是否画出。
+
+完整初次红测为 `red.log`；预审插单完成后、独立提交红测前又按 Rust 契约过滤运行，记录为 `red-contract.log`：
+
+```sh
+. "$HOME/android-env.sh"
+export CARGO_TARGET_DIR="$HOME/nsh-k090/target"
+cargo test --locked --manifest-path tests/nsh_candidate/rust/Cargo.toml --lib focus_contract -- --nocapture
+```
+
+```text
+testID={`tab-${index}`} 缺少共享 focusStyle
+test focus_contract::导航源码契约回归_不是运行时焦点样式断言 ... FAILED
+testID="sample-baseline" 缺少共享 focusStyle
+test focus_contract::样本选择器源码契约回归_不是运行时焦点样式断言 ... FAILED
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 20 filtered out; finished in 0.00s
+```
+
+修复只将 ui.Button 原有边框对象提取为 `buttonFocus(primary)`，保持其 visibleFocus / 主操作语义，再给 App 导航及 VaultPanel 三个样本选择器增加共享 focus props；没有改顺序、激活事件、NSH、详情焦点或 IME 路由。完整目录运行 `nsh test tests/nsh_candidate`：
+
+```text
+✓ 74 tests: 74 passed, 0 failed (1m 56s)
+```
+
+### 7.2 keex35 手机 / w1120dp、亮暗色验证
+
+开始余量 4.7G，打包前 4.6G；沿用 SDK、CLI 与模拟器，无需清缓存，两个软链接和 debug/nsh 保留。用 `CARGO_PROFILE_DEV_DEBUG=0` 重建、debug 签名并 `adb install -r`，APK SHA-256 为 `e3d48d63e36aef7c0f912dd5d1f898248057d7bfb70bf8746f1cd5c406cacbcf`。
+
+证据：`~/k090-logs/k108-focus-ring/`。手机 1080×2400 / 420dpi，宽屏 1680×2560 / 240dpi（w1120dp）；模拟器改尺寸，不是真平板。临时明确停用 TalkBack 服务，以系统 night mode 分别测试亮/暗色；不是 TalkBack 联合验收。只显示合成实验锁库页面，没有输入真实数据或解锁其他库。
+
+| 四组均执行 | 实际 focused owner | 目视结果 |
+| --- | --- | --- |
+| Tab 到导航，再手机 DPAD_RIGHT / 宽屏 DPAD_DOWN | tab-1 → tab-2 → tab-4（最后一步含两次方向键） | 环随焦点移动，能与已选中的 tab-0 区分；末端环完整 |
+| Tab 到样本，再两次 DPAD_RIGHT | sample-baseline → sample-1000 → sample-10000 | 三项边框清楚，首尾圆角未裁切 |
+| Tab 到搜索按钮正对照 | global-open | 使用相同绿色边框，亮色深绿、暗色浅绿；未见发白、大面积高亮或环遮字 |
+
+28 张截图逐项裁剪形成 `focus-gallery.png`，已目视复核；对应原始 `{phone,wide}-{light,dark}-{nav-tab,nav-dpad,nav-edge,sample-tab,sample-dpad,sample-edge,search-control}.png`、XML、focused JSON、配置及压缩服务转储保留。宽屏原图存在模拟器物理画布黑边，画廊按实际显示区域与 XML 坐标映射裁剪，不重画边框。裁剪使用系统 Python 3.10 已有 Pillow；门禁仍用 Python 3.12，未安装依赖。
+
+原生焦点断言全部通过，`native.log` 含 `NATIVE_FOCUS=PASS`。但首次结束核对报 `AssertionError: enabled_input_methods`，不把该命令退出码冒充全通过；独立恢复脚本读到的启用列表已与原值相同，仍显式恢复 IME/子类型/列表并复核，短暂不一致的原因未隔离。原日志与 `ime-before-restoration.json` 保留，没有为恢复确认重跑功能或视觉测试。
+
+```text
+RESTORE=PASS (1080x2400/420dpi; original font, IME/subtype/list, night mode; TalkBack bound/touch exploration; non-root adbd)
+```
+
+最终 SHA256SUMS 覆盖 APK、原图、画廊、树、服务/配置、logcat、脚本与门禁日志。K108 仍 **DOING**：本节只修导航及样本选择器焦点环；空名全屏详情焦点、IME 遮挡责任层及完整键盘验收未完成，不以焦点环通过抵扣。未验实体键盘、真机、发行包，生产 writer、真实库写入和独立复核门禁不变。
