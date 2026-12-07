@@ -1,5 +1,9 @@
 # 项目状态
 
+## 2026-12-07：K091 iOS 剩余失败排查与测试修正
+
+#19 留下的 4 条 iOS 失败均为测试侧问题：Detail 在途回复与 RejectedPage 是模拟器慢导致超时，UnlockState 与 GlobalSearch 分别假定了宽屏分栏和桌面 Tab 顺序。Detail 拆成两条，RejectedPage 单独设 90 s；宽屏与桌面 Tab 用例改 `openSized`，另加窄屏错误主密码和点按全局搜索两条 iOS 实跑用例，断言未放宽。iOS 51 条 = 35 实跑 + 15 跳过 + 1 失败（Detail 宽屏，模拟器不能改尺寸）；macOS 50 实跑 + 1 跳过；headless 72 条全过（51 TSX + 21 Rust）。iOS 硬件 Tab 写进输入框、点按后 Escape 在 native 与 headless 表现不同，两项记为未定开放项，待 K108 合入时归口登记；固定 NSH 与生产 KDBX 写门禁未动。见 [K091_APPLE §10](evidence/K091_APPLE.md#10-2026-12-07-ios-剩余-4-条失败排查与测试侧修正)。
+
 ## 2026-12-07：K008/K091 Apple 复核修正
 
 按复核把 NSH 原生目标的视口/平台/lifecycle 注入改成可计数：`openSized` 与 `Lifecycle` 的原生不支持分支记录 `NSH_SKIP`，视口回退记录 `NSH_FALLBACK`；不再把提前 return 混算为实跑通过。K008 候选列表日志改为只记 `URL.host` 主机名。复跑 `python3.12 -B scripts/check.py` 5 组/63 项、Apple credential 单测 4/4、秘密扫描 517 文件 0 命中、K008 构建通过；NSH macOS `--foreground` 48 条运行器通过 = 47 实跑 + 1 跳过，iOS 48 条 = 30 实跑通过 + 13 跳过，另有 5 条实跑失败（清单见 K091_APPLE §9）。`--target` 48 与无目标 69 的差 21 是 Rust crate 20 lib + 1 host_revoke。K008 iOS 模拟器 AutoFill 仍以 `web-user-2` 实填通过；生产 KDBX 写门禁未动，无推送/PR，增量 bundle 供复核。
