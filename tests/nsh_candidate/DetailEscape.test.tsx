@@ -1,5 +1,23 @@
 import { expect, open, test } from "nsh/test";
 
+test("宽屏搜索详情 Escape 先关详情再关搜索", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 900 });
+  await app.type("id:vault-password", "keex-synthetic-V41-VAULT");
+  await app.press("id:unlock");
+  await app.waitFor("text:摘要已加载");
+  await app.press("id:global-open");
+  await app.type("id:global-query", "登录 Login");
+  await app.press("id:global-submit");
+  await app.waitFor("id:global-result-0");
+  await app.press("id:global-result-0");
+  await app.waitFor("id:entry-detail");
+  await app.keyboard.press("escape");
+  expect(app.shows("id:entry-detail")).toBe(false);
+  expect(app.shows("id:global-search")).toBe(true);
+  await app.keyboard.press("escape");
+  expect(app.shows("id:global-search")).toBe(false);
+});
+
 test("详情 Escape 在焦点位于详情外时仍关闭详情", async () => {
   const app = await open("./DetailEscapeApp.tsx", { platform: "linux" });
   await app.press("id:open-detail");

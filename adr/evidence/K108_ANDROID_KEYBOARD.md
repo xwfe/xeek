@@ -42,6 +42,8 @@ error 2 tests: 0 passed, 2 failed (1.1s)
 
 固定 NSH 的 `crates/nsh-js/src/keymap.rs` 在 `bind` 中调用 `undo_with_owner`，有组件 owner 时通过 `on_cleanup` 注册解绑；不是永久的模块级绑定。上述第二个测试以关闭后的外层 Escape 计数、返回次数不增加，以及重开后只返回一次验证释放与重新注册，不额外叠加另一套解绑逻辑。
 
+固定 NSH keymap 对同一按键按“最新且可触发绑定优先”叠栈派发。补充 1280dp 宽屏搜索用例：全局搜索打开详情后，第一次 Escape 只关闭详情且搜索仍在，第二次才关闭搜索；不以两个 always 绑定并存推断一次会关闭两层。
+
 同一环境执行目录门禁：
 
 ```sh
