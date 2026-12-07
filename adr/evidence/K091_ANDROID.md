@@ -377,3 +377,42 @@ adb -s emulator-5554 shell dumpsys activity service com.android.systemui/.System
 退出分屏并执行 `wm size reset` / `wm density reset`，恢复字号与 TalkBack 服务/启用原值，确认 1080×2400 / 420dpi、font_scale=1.0、TalkBack bound、touch exploration 与非 root adbd；恢复后底栏同序、库已锁，见 `restoration.log`。未修改其他 TalkBack 偏好。
 
 本轮取断点两侧的 1067/1120dp，不声称验证精确 1100dp 像素边界、其他方向/比例/密度、左右分屏或 freeform；未验 1k/10k、中文 IME/大字体/TalkBack 联合、真平板/真机、另存/oracle、发行签名或独立复核。仅文档收录本次实测，未改候选代码、未重跑 Rust/NSH/Android 自动测试；K091 DOING、K107 TODO，生产 writer/真实库写入门禁不变。
+
+## 14. Android 键盘导航切片（2026-12-07）
+
+**本轮键盘验收不通过，未修 UI 或 NSH。** 数据操作与撤权能够通过按键完成，但焦点可见性与详情 Escape 有未通过项，不能以功能状态正确抵扣。
+
+### 环境与方法
+
+沿用同一 keex35、API 35、固定 NSH `2f51d861` 与 §13 的候选 APK（SHA-256 `925c755c4267640c30212ff81fb27bf86aeed350377f82e679fdc1f7021a707d`），未重建。手机为原始 1080×2400 / 420dpi、窗口 w411dp；宽屏以 `wm size 1680x2560` / `wm density 240` 得到 w1120dp，显示同序侧栏与双列。**模拟器改尺寸，不是真平板或外接实体键盘验收。**
+
+临时关闭 TalkBack 启用值，单独检查 Android 键盘输入焦点，不把 `focused=true` 当成 `accessibility-focused` 或实际朗读。使用 `adb shell input keyevent KEYCODE_TAB`、`keycombination KEYCODE_SHIFT_LEFT KEYCODE_TAB`、四向 DPAD、ENTER、SPACE、ESCAPE；文本用 `input text`，选择/清空用 Ctrl+A、DEL。未用触控代替失败的键盘动作。每步保存 PNG、UIAutomator XML、focused 节点的类名/坐标/归属、命令、窗口/配置与 logcat。
+
+### 结果
+
+| 项目 | 手机 w411dp | 宽屏 w1120dp |
+| --- | --- | --- |
+| 五导航可达与顺序 | Tab 导航子序列为密码→验证→证件→金融→设置；独立无 IME 的 Shift+Tab 为设置→金融→证件→验证→密码 | 同序 Tab；Shift+Tab 逆序五项 |
+| 方向键与激活 | RIGHT 顺序到验证/证件/金融/设置，LEFT 返回；另发送 UP/DOWN；逐项 ENTER/SPACE 激活后 selected=true、标题对应 | DOWN 顺序前进，UP 返回；另发送 LEFT/RIGHT；五页激活与选中状态对应 |
+| 列表与详情 | 翻页/返回页、摘要 ENTER 打开、搜索 Login 完成；详情 Escape **未关闭**，改用键盘聚焦“返回列表”后 ENTER | 同组操作完成；详情 Escape 同样**未关闭**，使用键盘“关闭详情”返回 |
+| 字段修改、清空再读 | 树中精确回读 `phone-keyboard-synthetic`；手机结果图中的字段/读取按钮被 IME 遮挡，不能据此宣称可见性通过 | 精确回读 `wide-keyboard-synthetic`，读取按钮绿色焦点边框可见 |
+| 锁库与旧授权 | 普通锁库后授权已锁、摘要消失、字段恢复 hint；重新解锁后 SPACE 激活“锁库后旧句柄”，显示旧句柄已拒绝，再次清空 | 同项完成；该状态分支仅匹配 `STALE_SESSION` |
+| 可见焦点 | **不通过**：导航与样本选择器没有可辨焦点；IME 还遮挡部分实际 focused 控件 | **不通过**：导航与样本选择器无可辨焦点；读取/旧句柄按钮有可见焦点，不能代表所有控件通过 |
+
+可复核的未通过项：
+
+- `phone-clean-reverse-04.xml` 中 `tab-1` 为 focused=true，类 `android.view.View`，bounds `[216,2169][432,2321]`；同名截图无 IME、验证仍为普通灰色，只有当前选中的密码为绿色，不能分辨键盘焦点。这排除了“只是软键盘遮挡”的解释。宽屏 `wide-nav-direction-1.xml` 的 `tab-1` bounds `[18,314][281,386]` 同样 focused=true，截图无焦点区分。两档 `*-tab-04` 的一千条选择器也无可辨焦点。
+- 手机 `phone-nav-direction-1` 中焦点已到验证，但底栏在 IME 后方；`phone-reread-result` 中读取状态正确，focused 的读取按钮及字段仍被 IME 遮挡。不能用树中存在控件冒充其在屏幕上可见。
+- 手机初次 Tab 环记录 25 站，五导航后另有一次空名称全屏 `android.widget.FrameLayout`（空 resource-id，记录的最近有 ID 祖先为 `android:id/content`）；宽屏初始环为 24 站、没有这一次额外停靠。两档进入详情后，实际 focused 均落到这类空名称全屏节点；一次 ESCAPE 后详情仍在，见 `*-detail-opened` / `*-detail-escape`。手机两张详情截图均无 IME，不能一概归因于 IME 吞键。未追定底层根因，也未把键盘返回按钮可用当成 Escape 通过。
+
+未证实永久焦点陷阱。手机首轮驱动在解锁后仍按旧焦点环估算距离，每一步重新决定正反方向，在新增摘要与上一页之间来回，最终报 `KEYBOARD_UNREACHABLE lock`。保留 `drive-v1.py`、`phone-flow.log` 与原 `phone-summary.json` 的失败；仅修仓库外驱动为每次寻焦保持同一方向后，在原运行会话继续用 Tab 到达锁库，完成普通锁库/再解锁/旧授权拒绝，见 `phone-continuation.log`、`phone-completion-summary.json`。这段来回是驱动发送相反命令导致，不登记成产品焦点陷阱，也不把分段采集宣称一次不中断的全流程通过。
+
+### 证据、恢复与限制
+
+证据目录 `~/k090-logs/k091-keyboard/`：`drive.py`、复用辅助驱动、原设置/APK 哈希、`focus.jsonl`、`summary.json`、392 次捕获对应的截图/XML/配置，以及各步 `*-windows.txt.gz` / `*-logcat.txt.gz`。累计文本日志无损 gzip 压缩，未丢弃原有失败记录。`SHA256SUMS` 校验 1979 个文件，清单自身 SHA-256 为 `a8fd7aa0669d42d3cd2cde16f58c35a830c1010410bb83976e2a82a8a4532993`。
+
+已目视复核手机 `phone-tab-04.png`、`phone-nav-direction-1.png`、`phone-clean-reverse-04.png`、`phone-detail-{opened,escape}.png`、`phone-reread-result.png`、`phone-revoked.png`，以及宽屏 `wide-tab-04.png`、`wide-nav-direction-1.png`、`wide-detail-escape.png`、`wide-reread-result.png`、`wide-revoked.png`；焦点缺失/遮挡与数据状态按上述分别记录，未修复失败项。
+
+结束后 `wm size/density reset`，恢复原字号与 TalkBack 服务/启用值，确认 1080×2400 / 420dpi、font_scale=1.0、TalkBack bound、touch exploration、非 root adbd，候选已锁、底栏恢复，见 `restored-phone.png` 与 `restoration.log`。未改其他 TalkBack 偏好。磁盘先查约 6.7G，累计证据一度约 3.5G，压缩后约 641M、磁盘余约 6.0G；未删缓存、两个既有软链接或固定 debug/nsh。
+
+本轮是关闭读屏后的 ADB 键事件切片，不是 TalkBack+键盘联合验收；K107 双停靠保持原登记，不能由此判已修。未验实体键盘、中文组字/大字体/读屏联合、1k/10k、其他端、真机、另存/oracle、发行包或独立复核。K091 DOING、K107 TODO，生产 writer、真实库写入与发行门禁保持关闭。
