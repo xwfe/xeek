@@ -338,3 +338,42 @@ adb -s emulator-5554 shell dumpsys activity service com.android.systemui/.System
 结束用 WMShell `exitSplitScreen 669` 退出分屏，执行 `wm size reset` / `wm density reset`，恢复原字体与无障碍服务启用值，确认 1080×2400 / 420dpi、font_scale=1.0、TalkBack bound、touch exploration、非 root adbd；见 `restoration.log`。未改变 TalkBack 其他偏好。
 
 仅补充模拟器 L0 基础库操作；freeform 未成功，未验真平板/折叠屏、其他比例/方向/密度、1100dp 双列断点、1k/10k、多窗口与大字体/TalkBack 联合、另存/oracle、真机、发行包或独立安全复核，未重跑 Rust/NSH/Android 自动测试。K091 DOING、K107 TODO，生产 writer 与真实库写入门禁保持关闭。
+
+## 13. 1100dp 双列断点与分屏切片（2026-12-07）
+
+### 基线与方法
+
+补充第 12 节当时未验的 1100dp 双列分支。仍用 keex35（API 35 / x86_64）与现有 `dev.keex.nshcandidate`，沿用并核对已安装 APK 的 SHA-256 `925c755c4267640c30212ff81fb27bf86aeed350377f82e679fdc1f7021a707d`；未重新构建、未改 UI/NSH、未新建 AVD 或安装工具链。磁盘先检查余量 6.8G，结束约 6.7G；CLI 和两个缓存软链接均保留。
+
+源码已有实现，而非本轮补 UI：`theme.ts` 以 `windowSize().width >= 1100` 设置 `columns`，`App.tsx` 传给 `VaultPanel`，后者以 `props.columns` 切换 row/column 及两侧 flex。实测不是只读源码判定：在 240dpi 下将 `wm size` 从 `1600x2560` 改为 `1680x2560`，全屏从 w1067dp 跨至 w1120dp；随后用 WMShell 将候选 task 670 与 Android Settings 上下分屏，再在分屏中从 w1120dp 改回 w1067dp。四档均导出候选 Activity 的 CurrentConfiguration、任务模式、树、截图和 logcat。`am get-config` 只作显示配置记录，不用它冒充候选分屏窗口。
+
+**模拟器改尺寸，不是真平板。** 全程只用 L0 基础合成库、系统字体 1.0；临时关闭 TalkBack 以做尺寸/触控检查，结束恢复原值。这不是读屏/大字体联合验收，K107 双停靠未修复。
+
+### 布局与操作结果
+
+| 场景 / 证据前缀 | 候选窗口配置 | 实际布局 |
+| --- | --- | --- |
+| 全屏 `full1067` | w1067dp / h1707dp，fullscreen | 单列，用户名卡位于库/摘要卡下方 |
+| 全屏 `full1120` | w1120dp / h1707dp，fullscreen | 双列：左列密码库与条目摘要，右列首条用户名与实验检查 |
+| 分屏 `split1120` | w1120dp / h848dp，multi-window；bounds `Rect(0, 1288 - 1680, 2560)` | 保持上述双列，上方为 Android Settings |
+| 分屏改窄 `split1067` | w1067dp / h848dp，multi-window；bounds `Rect(0, 1288 - 1600, 2560)` | 回到单列，上方仍为 Android Settings |
+
+四档侧栏均按“密码、验证、证件、金融、设置”从上到下排列。双列不只根据类名或窗口宽度推断：例如全屏 w1120dp 的摘要列表 x=359–953，用户名框 x=1028–1622；w1067dp 两者同为 x=359–1542，用户名框位于列表下方。分屏中的相同几何关系见 `*-geometry.json` 与对应 XML。UIAutomator bounds 使用改尺寸后的逻辑坐标；模拟器截图保留原画布及黑边，不直接据截图像素推导 dp。
+
+每档均完成：
+
+- 解锁后出现摘要，下一页改变摘要；回到上一页，搜索 `Login` 命中对应摘要。
+- 读取首条用户名 `synthetic-user`，修改为该档 `<前缀>-synthetic`；清空编辑框后显示 hint，再读取精确返回合成新值。四档分别为 `full1067-synthetic`、`full1120-synthetic`、`split1120-synthetic`、`split1067-synthetic`。
+- 普通锁库后显示“授权：已锁库”，摘要消失、用户名恢复“读取后可编辑”hint；另行重新解锁后使用现有“锁库后旧句柄”控件，内部锁库后的旧 ticket 读取返回 `STALE_SESSION` 对应的“旧句柄已拒绝”，摘要与字段再次清除。
+
+因此本次两档跨断点、全屏/实际分屏中的单双列切换及四段操作**通过**，不是“未实现”。仅验证密码页现有库/摘要与用户名实验面板，不扩大为详情/全局搜索等所有页面的双列验收。窄分屏实验卡靠近底部，恢复手机后的页面仍保留滚动位置，不宣称全部内容始终同屏可见或已测 IME 下完整布局。
+
+### 证据、恢复与限制
+
+原始采集在 `~/k090-logs/k091-1100dp/`：`run.py`、复用的 `tablet_drive.py`、`verify.py`、原设置与 APK 哈希、每档 `*-layout` / `*-page-next` / `*-searched` / `*-reread-result` / `*-locked` / `*-revoked` 的截图、XML、窗口配置及 logcat；`summary.json` 汇总四档结果。`SHA256SUMS` 校验 375 个文件，清单自身 SHA-256 为 `d95a7476675cf366dbbfcbadc011b21be0cbe690cc3e3ad5824a682beca2e028`。
+
+已目视复核四档 `*-reread-result.png`、`split1120-revoked.png`、`split1067-revoked.png` 与 `restored-phone.png`：单双列、侧栏同序、上下分屏、合成值和锁库清空与上述一致。分屏驱动首次未取到候选 top-resumed task ID 即退出，尚未下发分屏命令；等待实际 resumed 状态后完成续测。首轮错误及续测日志均保留为 `split-drive.log` / `split-resume.log`，不把首轮错误计入产品通过结果。
+
+退出分屏并执行 `wm size reset` / `wm density reset`，恢复字号与 TalkBack 服务/启用原值，确认 1080×2400 / 420dpi、font_scale=1.0、TalkBack bound、touch exploration 与非 root adbd；恢复后底栏同序、库已锁，见 `restoration.log`。未修改其他 TalkBack 偏好。
+
+本轮取断点两侧的 1067/1120dp，不声称验证精确 1100dp 像素边界、其他方向/比例/密度、左右分屏或 freeform；未验 1k/10k、中文 IME/大字体/TalkBack 联合、真平板/真机、另存/oracle、发行签名或独立复核。仅文档收录本次实测，未改候选代码、未重跑 Rust/NSH/Android 自动测试；K091 DOING、K107 TODO，生产 writer/真实库写入门禁不变。
