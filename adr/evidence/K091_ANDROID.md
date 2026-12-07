@@ -1,6 +1,6 @@
 # K091：Android 模拟器平台切片
 
-日期：2026-11-22；2026-12-01 补充输入法、大字体和 TalkBack 实测；2026-12-07 补充 1.3/2.0 字体与 TalkBack 联合切片。**K091 仍为 DOING。本文件只记录 Android 模拟器（x86_64，API 35）上的实际运行结果；不代表 Android 真机、ARM 设备、其他系统版本或其他平台通过，不是发布包、独立安全复核或性能门槛结论。** 只使用仓库内公开合成样本。
+日期：2026-11-22；2026-12-01 补充输入法、大字体和 TalkBack 实测；2026-12-07 补充 1.3/2.0 字体与 TalkBack 联合切片、模拟宽屏与分屏切片。**K091 仍为 DOING。本文件只记录 Android 模拟器（x86_64，API 35）上的实际运行结果；不代表 Android 真机、ARM 设备、其他系统版本或其他平台通过，不是发布包、独立安全复核或性能门槛结论。** 只使用仓库内公开合成样本。
 
 基线：macOS / iOS 切片分支 `devin/1795311320-k091-apple-slice`（`f5ac7a6`），其上叠加本切片。
 
@@ -112,11 +112,11 @@ APK 38.7 MiB，包名 `dev.keex.nshcandidate`，发布版运行时，**调试密
 
 ## 7. 做了 / 没做 / BLOCKED
 
-做了：SDK/NDK/模拟器用户级安装；开发宿主上 6 项 TSX 测试；打包 APK 的三样本人工流程与截图；两条路径的副本 oracle 对照；清单与窗口标志检查；中文界面显示。2026-12-01 补充真实中文组字、大字体操作和 TalkBack 关键控件实际朗读，范围见第 10 节；2026-12-07 补充两档字体与 TalkBack 同时启用的五导航、列表、编辑和锁库分段操作，见第 11 节。
+做了：SDK/NDK/模拟器用户级安装；开发宿主上 6 项 TSX 测试；打包 APK 的三样本人工流程与截图；两条路径的副本 oracle 对照；清单与窗口标志检查；中文界面显示。2026-12-01 补充真实中文组字、大字体操作和 TalkBack 关键控件实际朗读，范围见第 10 节；2026-12-07 补充两档字体与 TalkBack 同时启用的五导航、列表、编辑和锁库分段操作，见第 11 节；模拟宽屏与实际分屏中的布局、列表、编辑、锁库及旧句柄拒绝见第 12 节。
 
 没做：
 - TalkBack 焦点检查发现重复停靠，仍未通过，见第 10 节；不能以无障碍树有名称代替实际朗读和焦点验收。
-- 平板、多窗口、完整读屏辅助操作与中文语音质量复核。深色模式、横屏的既有结果见第 9 节，不是本轮重新验证。
+- 真实平板、未覆盖的多窗口组合、完整读屏辅助操作与中文语音质量复核。模拟器改尺寸及分屏见第 12 节；深色模式、横屏的既有结果见第 9 节，不是本轮重新验证。
 - 后台 / 锁屏 / 进程被杀后的会话撤销，最近任务快照内容（K092）。
 - ARM ABI 的运行（`arm64-v8a`、`armeabi-v7a` 的开发宿主库已构建，没有在 ARM 设备上运行）。
 - 宿主 `setGrantedCapabilities("{}")` 接线。打包 APK 用的是 NSH 自带的 `AppActivity`，没有 keex 自己的宿主代码。
@@ -286,3 +286,55 @@ UIAutomator 导树会暂时停启 TalkBack，因此树只在分段边界导出�
 | `font200-flow-logcat.txt` | `a54c88ccdf7c7ed8363d3f6eaa236a5454110f6ea7bf558db1eb3b956f86fe4b` |
 
 结束时恢复 `font_scale=1.0`、TalkBack 原偏好与非 root adbd，确认服务 bound、touch exploration，记录 `restoration.log`。未另存、未拉副本跑 oracle、未覆盖 1k/10k、中文 IME 联合读屏、横屏/平板/分屏、真机或发行签名；未重跑 Android 自动测试或 Rust/NSH 功能套件。联合切片补证不等于 K091 完整通过；K091 DOING、K107 TODO，writer/真实库写入/独立复核门禁不变。
+
+## 12. 2026-12-07：模拟宽屏与分屏切片
+
+### 方法与窗口证据
+
+同一分支 `devin/1796610874-k091-android-a11y`、基线 `d2a0795`，使用既有 keex35（API 35、x86_64）。**模拟器改尺寸，不是真平板。** 沿用第 11 节 APK，核对设备已安装 `base.apk` 的 SHA-256 仍为 `925c755c4267640c30212ff81fb27bf86aeed350377f82e679fdc1f7021a707d`；未改候选页、NSH 或 Rust，未重新构建。开始 `df -h` 可用 7.0G，未新建 AVD、安装工具链、删缓存、删两个软链接或 NSH CLI。
+
+先保存原始 size/density（1080×2400 / 420dpi）、字体（1.0）及启用的无障碍服务。此切片临时关闭 TalkBack，用 ADB 点击、滚动与 ASCII 合成输入，收起 IME 后继续；不增加读屏顺序或语音验收结论。TalkBack 偏好文件未改，K107 双停靠未修复。
+
+```sh
+. ~/android-env.sh
+adb -s emulator-5554 shell wm size 1600x2560
+adb -s emulator-5554 shell wm density 240
+# 全屏 configuration: w1067dp h1707dp；改窄后 w667dp h1067dp
+adb -s emulator-5554 shell wm size 1000x1600
+adb -s emulator-5554 shell wm size 1600x2560
+adb -s emulator-5554 shell am start --windowingMode 5 -n dev.keex.nshcandidate/com.longbridge.nsh.AppActivity
+```
+
+freeform 请求未生效：输出 `Warning: Activity not started, intent has been delivered to currently running top-most instance.`，任务仍为 `mode=fullscreen`，不计 freeform 通过。早期误用 `--activity-new-task` 得到 `java.lang.IllegalArgumentException: Unknown option: --activity-new-task`，移除该参数后才作上述有效请求。
+
+随后使用系统自带 WMShell 分屏命令。先打开 Android Settings，再启动候选页，从 `dumpsys activity activities` 读取当前任务 ID（最终有效段为 669），执行：
+
+```sh
+adb -s emulator-5554 shell am start -a android.settings.SETTINGS
+adb -s emulator-5554 shell am start -n dev.keex.nshcandidate/com.longbridge.nsh.AppActivity
+adb -s emulator-5554 shell dumpsys activity service com.android.systemui/.SystemUIService WMShell splitscreen moveToSideStage 669 1
+```
+
+**实际分屏成功**：最终截图同时显示上半屏 Android Settings、下半屏 keex；候选任务为 `mode=multi-window`，`CurrentConfiguration` 的 bounds 为 `Rect(0, 1288 - 1600, 2560)`，w1067dp / h848dp。继续 `wm size 1000x1600` 后仍为 multi-window，bounds 变为 `Rect(0, 808 - 1000, 1600)`，w667dp / h528dp。不是用普通全屏截图或 `am start` 返回成功冒充分屏。
+
+### 结果
+
+| 场景 | 实际结果 |
+| --- | --- |
+| 宽屏及导航 | w1067dp 全屏呈现侧栏，五项自上而下为“密码、验证、证件、金融、设置”，分别激活并核对 `selected=true`。全屏改到 w667dp 后回到底部同序导航，改回 w1067dp 又为侧栏；已解锁状态、Login 摘要和 `wide-synthetic` 保留。最终恢复原手机尺寸也回到底栏。 |
+| 列表 | 宽屏全屏与 w1067dp 分屏均实际解锁，显示两条摘要，下一页内容改变，再回上一页；搜索定位“登录 Login”。w667dp 分屏另验搜索列表和该条目的字段读写，未在该窄窗重复分页。 |
+| 字段编辑 | 三段分别把用户名改为 `wide-synthetic`、`multi-live-synthetic`、`multi-narrow-live-synthetic`；点击修改后清空编辑框，再读取精确返回新值，不只是 UI 留字。窄分屏需在内容区滚动到字段，底栏固定；未宣称 IME 展开时所有控件同时可见。 |
+| 锁库与撤权 | 三段均实际点击普通“锁库”，状态改为已锁库，摘要清除，字段恢复 hint。另重新解锁，用现有“锁库后旧句柄”控件先保留当前 ticket/entry，再调用同一 `lock()`，随后以旧 ticket 读取 UserName；实际返回对应 `STALE_SESSION` 的“旧句柄已拒绝”，授权仍为已锁库。不是只遮 UI；只验证字段读取撤权，不扩展为所有宿主/签名/剪贴板门禁通过。 |
+| 分屏改尺寸 | w1067dp 分屏为侧栏，改到 w667dp 分屏后为底栏；在改窄后的实际窗口完成搜索、编辑、清空重读、锁库与旧句柄拒绝。Settings 仅作为分屏伴随应用，未修改其设置。 |
+
+采集有分段续测：早期辅助脚本空参数转义、误用仅 `controls` 模式存在的探针、过期任务 ID/前台定位、24px 状态行过滤及窄窗反向滚动寻址均已修正；保留失败日志，不算产品失败，也不以发出命令代替结果。最终有效记录为 `wide-*`（撤权见 `wide-revoke-drive.log`）、`multi-live-*`（撤权续测见 `multi-final.log`）、`multi-narrow-live-*`（撤权续测见 `multi-narrow-revoke.log`）。
+
+### 证据、恢复与限制
+
+全部采集保存于 `/home/ubuntu/k090-logs/k091-tablet/`：`drive.py` / `restore.py`、`original-settings.json`、`installed-apk-sha256.txt`、每阶段 `.xml` / `.png` / `*-windows.txt` / `*-configuration.txt` / `*-logcat.txt`、命令输出及驱动日志，摘要为 `summary.json`，全目录校验见 `SHA256SUMS`。配置判断使用候选 Activity 的 CurrentConfiguration，不把 `am get-config` 的全显示尺寸当作分屏窗口尺寸。
+
+已目视复核 `wide-reread-result.png`、`resized-narrow.png`、`multi-live-reread-result.png`、`multi-live-revoked.png`、`multi-narrow-live-reread-result.png`、`multi-narrow-live-revoked.png`、`phone-restored.png`：侧栏/底栏、上下分屏、编辑结果与已锁库状态符合所述；短窗通过滚动访问内容，不声称所有卡片同屏展示。
+
+结束用 WMShell `exitSplitScreen 669` 退出分屏，执行 `wm size reset` / `wm density reset`，恢复原字体与无障碍服务启用值，确认 1080×2400 / 420dpi、font_scale=1.0、TalkBack bound、touch exploration、非 root adbd；见 `restoration.log`。未改变 TalkBack 其他偏好。
+
+仅补充模拟器 L0 基础库操作；freeform 未成功，未验真平板/折叠屏、其他比例/方向/密度、1100dp 双列断点、1k/10k、多窗口与大字体/TalkBack 联合、另存/oracle、真机、发行包或独立安全复核，未重跑 Rust/NSH/Android 自动测试。K091 DOING、K107 TODO，生产 writer 与真实库写入门禁保持关闭。

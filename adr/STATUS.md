@@ -1,5 +1,11 @@
 # 项目状态
 
+## 2026-12-07：K091 模拟宽屏与分屏切片
+
+同一 keex35、未改动的候选 APK，以 `wm size/density` 模拟 w1067dp 宽屏，验证五导航同序侧栏及各页激活；改到 w667dp 与恢复原手机尺寸均回到底栏。freeform 请求仍落在 fullscreen，未计通过；改用 WMShell 后实际与 Android Settings 上下分屏，候选任务为 multi-window，分别记录 1067×848dp 与 667×528dp 窗口及截图。**模拟器改尺寸，不是真平板。** 见 [K091 Android 第 12 节](evidence/K091_ANDROID.md)。
+
+宽屏全屏与宽分屏验证列表分页；三段均验证搜索、用户名修改后清空重读、普通锁库，以及另行重新解锁后用“锁库后旧句柄”验证 STALE_SESSION 拒绝。已目视复核最终宽/窄分屏、编辑、锁库与手机回归截图；窄窗需要滚动，不承诺 IME 下全部可见。恢复 size/density、原字体与 TalkBack 启用值，偏好未改，确认服务绑定、触摸探索与非 root adbd。未新建 AVD、删缓存或安装工具链；只改证据，不改 NSH/候选页。未补真实平板、freeform、1100dp 双列、大字体/TalkBack 多窗口联合、另存/oracle、真机、发行包或独立复核；K091 DOING、K107 TODO，生产 writer/真实库写入门禁不变。
+
 ## 2026-12-07：K091 大字体与 TalkBack 联合切片
 
 从 PR #18 的 `b2499c1` 基线，在现有 keex35 用未改动的 `tests/nsh_candidate` 重新打包实测：系统字体 1.3/2.0 与 TalkBack 同时启用，两档均完成五导航连续正反向顺序、列表翻页、用户名修改后清空再读回、锁库后摘要与字段清空。实际语音、停靠节点、截图、树和分段续测限制见 [K091 Android 第 11 节](evidence/K091_ANDROID.md)。已目视复核重读与锁库状态；2.0 有换行和滚动，所测操作无新增阻断。
