@@ -287,7 +287,7 @@ UIAutomator 导树会暂时停启 TalkBack，因此树只在分段边界导出�
 
 结束时恢复 `font_scale=1.0`、TalkBack 原偏好与非 root adbd，确认服务 bound、touch exploration，记录 `restoration.log`。未另存、未拉副本跑 oracle、未覆盖 1k/10k、中文 IME 联合读屏、横屏/平板/分屏、真机或发行签名；未重跑 Android 自动测试或 Rust/NSH 功能套件。联合切片补证不等于 K091 完整通过；K091 DOING、K107 TODO，writer/真实库写入/独立复核门禁不变。
 
-## 12. 2026-12-07：模拟宽屏与分屏切片
+## 12. 模拟宽屏与分屏切片（2026-12-07）
 
 ### 方法与窗口证据
 
@@ -331,7 +331,7 @@ adb -s emulator-5554 shell dumpsys activity service com.android.systemui/.System
 
 ### 证据、恢复与限制
 
-全部采集保存于 `/home/ubuntu/k090-logs/k091-tablet/`：`drive.py` / `restore.py`、`original-settings.json`、`installed-apk-sha256.txt`、每阶段 `.xml` / `.png` / `*-windows.txt` / `*-configuration.txt` / `*-logcat.txt`、命令输出及驱动日志，摘要为 `summary.json`，全目录校验见 `SHA256SUMS`。配置判断使用候选 Activity 的 CurrentConfiguration，不把 `am get-config` 的全显示尺寸当作分屏窗口尺寸。
+全部采集保存于 `~/k090-logs/k091-tablet/`：`drive.py` / `restore.py`、`original-settings.json`、`installed-apk-sha256.txt`、每阶段 `.xml` / `.png` / `*-windows.txt` / `*-configuration.txt` / `*-logcat.txt`、命令输出及驱动日志，摘要为 `summary.json`，全目录校验见 `SHA256SUMS`。配置判断使用候选 Activity 的 CurrentConfiguration，不把 `am get-config` 的全显示尺寸当作分屏窗口尺寸。
 
 已目视复核 `wide-reread-result.png`、`resized-narrow.png`、`multi-live-reread-result.png`、`multi-live-revoked.png`、`multi-narrow-live-reread-result.png`、`multi-narrow-live-revoked.png`、`phone-restored.png`：侧栏/底栏、上下分屏、编辑结果与已锁库状态符合所述；短窗通过滚动访问内容，不声称所有卡片同屏展示。
 

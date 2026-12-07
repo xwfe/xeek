@@ -251,6 +251,8 @@ C/J 分别通过硬件触摸探索、框外双击打开 IME、原生 ASCII 输�
 
 ### 判断、修复边界与 app 侧绕过
 
+后续 [K091 Android §11](K091_ANDROID.md#11-大字体与-talkback-联合切片2026-12-07) 的复杂页实测中，用户名名称站停在 `field` 包装层，内部 EditText 另占一站；修复时须同时回归该结构与本节默认全屏祖先名称站，不能只移除根焦点。
+
 1. **默认名称站确定为 NshView 聚合，而非 InputBox 本身停靠。** A 的焦点事件来源和只读节点快照对应 NshView；去 label 的 B 消除名称站，D 在没有 InputBox label 时以外部 Text 再现祖先聚合，E 缩小包装层后名称仍全屏。故不是靠同类名或源码推测。
 2. **根聚合不是唯一待修问题。** 固定源码 `A11y.java:67–78` 在有 label 时标重要、设 description，并于 :77 执行 `setScreenReaderFocusable(accessible == 1)`；默认 wrapper S=false，NshView 在 :208–209 默认 F=true。G/I 实测分别把语义站迁到明确的 root/wrapper；K/L 实际关闭 NshView 的焦点或重要性仍有两个停靠，只是名称落回 wrapper，反证“去掉根可聚焦即可修复”。K 还有初始 IME 副作用。
 3. **优先修复边界是 InputBox 原生无障碍所有权及 Mounter/A11y 路由。** 让名称、值/hint、角色、编辑/选择动作、masked 状态由同一原生可编辑语义节点承载，装饰 wrapper 不另持有独立可朗读名称；同时回归 NshView 的键盘 fallback/祖先聚合，不盲删它的焦点。J 证明同宿主原生 EditText+hint 可单停靠，但并未实现或验证 NSH label 转发修复；最终实现与跨平台兼容仍待审查。
