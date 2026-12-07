@@ -225,6 +225,11 @@ final class ProviderController: ASCredentialProviderViewController {
         }
     }
 
+    private static func serviceHost(_ identifier: String) -> String {
+        guard let url = URL(string: identifier), let host = url.host, !host.isEmpty else { return identifier }
+        return host
+    }
+
     /// 候选只有标题和用户名。密码和签名要等用户点了某一条，再按这次请求重新查库。
     private func list(_ services: [ASCredentialServiceIdentifier], passkey: ASPasskeyCredentialRequestParameters?, vault: Vault) throws {
         for service in services {
@@ -254,7 +259,7 @@ final class ProviderController: ASCredentialProviderViewController {
                 }
             }
         }
-        Store.log("ext", "list shown hosts=\(hosts) passwords=\(choices.count - passkeys) passkeys=\(passkeys)")
+        Store.log("ext", "list shown hosts=\(services.map { Self.serviceHost($0.identifier) }.joined(separator: ",")) passwords=\(choices.count - passkeys) passkeys=\(passkeys)")
         message.text = choices.isEmpty ? "没有可用的条目" : "选择要填的条目"
     }
 
