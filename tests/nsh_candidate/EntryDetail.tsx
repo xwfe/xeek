@@ -1,4 +1,4 @@
-import { keymap, Text, View, type ViewRef } from "nsh";
+import { announce, keymap, Text, View, type ViewRef } from "nsh";
 import { palette } from "./theme";
 import { Button, Card, Row } from "./ui";
 
@@ -19,7 +19,7 @@ export function EntryDetail(props: {
   let focusPending = true;
   keymap.bind("escape", props.back, { when: "always" });
   return <View testID="entry-detail" accessibilityLabel="条目详情" onLayout={() => {
-    if (focusPending && back) { focusPending = false; props.focusBack(back); }
+    if (focusPending && back) { focusPending = false; props.focusBack(back); announce(`条目详情：${title()}`); }
   }} style={{ gap: 12 }}>
     <Card>
       <Row>

@@ -203,6 +203,8 @@ error 4 tests: 0 passed, 4 failed (4.6s)
 
 预审补记：本次把焦点移到返回按钮后，读屏进详情**不再播报“条目详情：标题”，只听到“返回列表”**；这是本次改动的行为变化，列为 K108 未闭环项，不随“最终稳定到返回按钮”算通过。后续用播报或窗格标题补语境，不靠再次挪焦点。TalkBack 回跳**仅手机档抽查，26/52ms 为单次采样**，不代表稳定时延或宽屏读屏结论。宽屏回焦依赖来源行在关闭详情后重新触发 onLayout；不能把同样 id 仍在树中视为已经保证回焦。
 
+最后一轮处理见 §12：标题用同一焦点位置的公开 announce 补报，不再移动焦点；上面的 26/52ms 保留为历史单次样本，**回跳属于需 NSH 插桩的边界项，本分支不再深挖**，没有随标题播报补回而算通过。
+
 `fixed.log` 两档均记录：Tab 到 `summary-row-0` → DPAD_DOWN 到 `summary-row-1` → Enter 打开，focused 为有名称的 `detail-back`；DPAD_RIGHT 到 `detail-lock`，DPAD_LEFT 后 Enter 返回来源行；再 Enter 重开、Escape 关闭，仍返回相同标题的 `summary-row-1`。`fixed-*-{opened,detail-dpad,back-closed,reopened,closed}` 保留截图、树、focused JSON、配置、activity/accessibility/input_method 转储；`detail-gallery.png` 已目视复核，返回/关闭按钮及回焦列表项均可见，只有合成数据。**本场景键盘落点可由 TSX 修复，未改 NSH；未扩称全部键盘验收通过。**
 
 手机另开 TalkBack 抽查。实际 `TYPE_VIEW_ACCESSIBILITY_FOCUSED` 与 TTS fragment 在 `talkback-logcat.txt.gz`，提取到 `talkback-focus-events.json`；采集动作期间不运行 uiautomator，避免 UIAutomation 暂停读屏服务。读屏最后停在“返回列表”；用户 Tab 后停在“锁库”，空闲阶段没有再次返回详情按钮；Escape 后最后停在原 `summary-row-0`。**并非完全无瞬态扰动**：进入时出现“返回列表 → 空名宿主 → 返回列表”（约 26ms），关闭时出现“来源行 → 宿主 → 来源行”（约 52ms）；宿主事件的 `focused=false`，这是 accessibility focus 的短暂同步，不是键盘最终落回宿主。完整零回跳、中文听感与整页读屏未通过本抽查证明，瞬态责任层仍未定，不以最后稳定掩盖中间事件。
@@ -315,3 +317,77 @@ DetailFocus 四例重开详情增加标题断言，并固定普通列表查询�
 翻页/列表同词重搜共用 `page()`，全局同词重搜/分页共用 `searchGlobal()`；两处新增清空 returnFocus，不等查询文字变化才丢弃旧来源行。两项 **同词重搜清理待回焦源码契约回归，不是运行时焦点断言** 修复前均失败；与既有详情重开、搜索空值/错误、锁库撤权一起进入最终目录门禁。只保留这项独立小修，未用源码契约宣称原生快速事件竞争已复现/修复。
 
 最终装回实验前设备 APK（628295b 阶段，SHA-256 `11d119615d1c54c86f84768bedceecc41d7e4cd0849f759d0734306585698967`）；130f731 及本轮回焦清理没有另行重建到恢复包，不混称最新版 APK。恢复原 IME/子类型/启用列表、TalkBack 服务绑定/触摸探索、字号/夜间模式、手机尺寸/密度与 non-root adbd；原始恢复输出保存。固定 CLI 和两个缓存软链接均保留，结束约 4.0G。K108 **DOING**，K109 **TODO**；详情读屏标题语境、单次瞬态、导航位移、完整矩阵和既有生产门禁仍未闭环。
+
+## 12. 最后一轮导航与标题小修（2026-12-07）
+
+证据：`~/k090-logs/k108-final/`。先查磁盘 3.9G；只重建一次 x86_64 APK（`CARGO_PROFILE_DEV_DEBUG=0`），本轮所有原生采样均使用它，包含 130f731、86289b4 的 returnFocus 清理。APK SHA-256：`4d474ae4455132c0f10dab9f0c6ce4217dfacb60dad3c24d35f063557e137a8e`。不改固定 NSH，不再做 IME 实验。
+
+### 12.1 导航边框占位
+
+先新增 `导航占位边框源码契约回归_不是运行时位移断言`，修复前过滤运行结果：
+
+```text
+error 1 test: 0 passed, 1 failed (2.0s)
+```
+
+红测单独提交。App.tsx 导航项常态增加 `borderWidth: 2`、`borderColor: "transparent"`，与既有 buttonFocus 相同宽度，聚焦只换色；导航顺序不变。**这是源码契约回归，不是运行时位移断言**，运行时另由同 APK 截图/XML 对比。
+
+手机与 w1120dp 均以 Tab 到未选中的“验证”，DPAD 再到“证件”，不激活导航。`{phone,wide}-nav-geometry.json` 保存项目、图标、文字全部 bounds，聚焦前后一致；`nav-stable-gallery.png` 使用相同绝对坐标裁剪，已目视复核，内容未移动、焦点环可辨且未裁切。本轮只用原暗色设置，未重跑亮色矩阵；颜色/token 沿用 §7 既有验证。
+
+| bounds（原生像素） | 聚焦前 | 聚焦后 |
+| --- | --- | --- |
+| 手机 tab-1 | `[216,2169][432,2321]` | 不变 |
+| 手机“验证” | `[292,2262][356,2300]` | 不变 |
+| 宽屏 tab-1 | `[18,314][281,386]` | 不变 |
+| 宽屏“验证” | `[80,337][126,364]` | 不变 |
+
+### 12.2 标题播报单轮抽查
+
+只读确认固定 NSH `docs/dev/elements.md:154` 公开 `announce(message)`。在 EntryDetail 首次 layout 的既有 `props.focusBack(back)` 同一处调用 announce，内容为“条目详情：”加当前标题；没有另移焦点、延时或改 NSH。
+
+手机只开一轮 TalkBack，提高日志级别采集，动作期间不导 uiautomator 树。截图 `tb-opened.png` 的返回按钮焦点与标题均可见。完整标题对应独立 utterance，成功完成在用户下一次 Tab 之前（暂停 8 秒）：
+
+```text
+06:45:09.352 Speaking fragment text="返回列表", utteranceId=talkback_5
+06:45:09.361 Speaking fragment text="返回列表. Button", utteranceId=talkback_6
+06:45:09.394 Speaking fragment text="条目详情：Passkey 旧字段名", utteranceId=talkback_7
+06:45:14.763 Received callback for "talkback_7", returned true
+06:45:14.764 Speaking fragment text="返回列表. Button", utteranceId=talkback_8
+06:45:17.623 I K108_DETAIL: user-next
+```
+
+全文有成功完成回调，未被用户下一站打断，按此保留 announce。**顺序并非只有一次“返回→标题”：标题后仍有重复“返回列表”**；不隐去重复焦点语音，不把局部标题补回算成整体读屏无扰动、中文人工听感或宽屏读屏验收。原始日志、`speech-order.txt`、`title-result.json` 保留顺序依据；§8.3 的 26/52ms 仍只是旧手机单次采样，**需 NSH 插桩的边界项，本轮不再深挖**。
+
+### 12.3 详情往返与回焦清理补验
+
+列表/全局搜索 × 手机/w1120dp 均检查：Tab 找到来源行，Enter 开详情，Tab 到锁库、DPAD_LEFT 回返回按钮，Enter 返回同一来源 id，Enter 重开后 Escape 再返回。`detail-roundtrip-gallery.png` 与对应原图已目视复核。宽屏仍依赖来源行关闭详情后重新 onLayout，没有新增更强生命周期保证。
+
+对 130f731/86289b4 的普通操作补验如下；手机先关详情再改查询等操作，宽屏还覆盖详情仍打开时操作左侧。**这些是有等待的原生状态采样，不是 close/query 同帧快速竞争或无中间瞬态的证明。**
+
+| 场景 | 手机实际最终焦点 | 宽屏实际最终焦点 |
+| --- | --- | --- |
+| 换普通查询并搜索 | search-submit；随后 Escape 不抢行 | 空名全屏宿主；详情已关，无旧行焦点 |
+| 普通同词重搜 | search-submit；随后 Escape 不抢行 | 空名宿主；随后 Escape 仍为宿主 |
+| 下一页 / 上一页 | next-page / previous-page | 下一页回宿主；上一页为 previous-page |
+| 详情锁库 / 重解锁 | 宿主 / unlock，新行没有抢焦点 | 宿主 / unlock，新行没有抢焦点 |
+| 全局换查询并搜索 | global-submit | global-submit |
+| 全局同词重搜 | global-submit | global-query，不是 submit 或旧行 |
+| 全局详情锁库，再 Escape | global-query，再回 global-open | global-query，再回 global-open |
+
+**清理补验只能算部分通过**：采样未见旧来源行抢焦，但宽屏普通查询、同词重搜、翻页后未保持命名发起控件，而是回空名宿主；全局同词重搜回查询框。`continuation.log` 保留要求 search-submit 却得到 android:id/content 的原始断言失败，`wide-boundaries.json` 保留后续偏离，不将放宽为“无旧行焦点”的观察伪装成原断言转绿。本轮不再改 UI、不重建；未对基线复测这些新观察，是否既存及 TSX/NSH 责任均未定。K108 仍 DOING。
+
+首段驱动误引用不存在的额外 `sample-revoked` 探针而中断，`native.log` 原错误保留；该额外探针不属于本轮验收，删除后分段补完解锁/全局/宽屏观察。仓库外 `native-final.py` 是修正版，首段运行时仍加载旧版本，故 traceback 行文本与修正版可能不一致。`native.log`、`continuation.log`、`wide-completion.log` 共同描述分段过程，不称单条连续流程全通过。图库最初用维护 Python 3.12 缺 PIL，确认系统 Python 已有 PIL 后改用系统解释器生成，未安装依赖。
+
+### 12.4 门禁与最终恢复
+
+```text
+✓ 84 tests: 84 passed, 0 failed (1m 53s)
+```
+
+最终 check.py、index 与差异检查输出保存在证据目录。TalkBack 偏好逐字节恢复；最终保留本轮 APK，设备安装包哈希与 §12 开头一致，adbd 为 uid=2000(shell)。恢复原 IME/子类型/启用列表、读屏服务绑定/触摸探索、字号/夜间模式和手机尺寸/密度，最后两次核对均为：
+
+```text
+RESTORE=PASS (1080x2400/420dpi reset; original IME/subtype/list, font/night; TalkBack bound/touch exploration; non-root adbd)
+```
+
+截图、XML、focused JSON、原生层级/转储、日志、脚本与 APK 均纳入 SHA256SUMS 并校验。仅合成数据；固定 NSH、CLI、两个既有缓存软链接、K091/K107 冻结历史与生产门禁不变。保留 K108 DOING、K109 TODO；完成本轮后停手，不追加焦点/IME 方案。

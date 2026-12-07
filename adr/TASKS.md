@@ -29,7 +29,7 @@
 | [K093](evidence/K093.md) | DOING | NSH Web Worker bridge 与可复现资源组装；Linux Chrome 156 headless 三样本分页/搜索/单字段编辑/下载、真实 receipt、oracle 5/5；错误口令/立即取消/旧句柄拒绝、Worker 归零与 CSP 事件 0；favicon 404 已定位并保留 | K070/K071 前置未 DONE，验收未齐不能标 DONE；Firefox/Safari/移动 Web、读屏/IME/视觉、多标签、Worker trap 后重启、在途请求中途锁库未验证；Web 屏障 UNSUPPORTED_WEB，Worker 不是秘密隔离边界，下载副本不批准生产 writer |
 | [K106](evidence/PR14_REVIEW.md#b3apple-跨进程整库覆盖风险升级未修复) | TODO | Apple App Group 共享库跨进程整库覆盖风险已登记，尚未实施单写者或协调提交 | 依赖 K009，并须先完成 macOS 双进程双向交错验证；生产写入门禁仍关闭，本任务不阻塞当前合并 |
 | [K107](evidence/K107_ANDROID_TALKBACK.md) | TODO | 单输入框最小复现已独立实跑；默认名称站为全屏祖先，与内部 EditText 分离；变体可迁至包装层但仍未修复；截图、树、实际语音和英文 issue 草稿齐备，草稿未提交 | 依赖 NSH InputBox/祖先无障碍语义映射修复及实测；尚未修复，K091 继续保持 DOING，不以复现解除验收或生产门禁 |
-| [K108](evidence/K108_ANDROID_KEYBOARD.md) | DOING | Escape、导航/样本焦点环及详情命名焦点已先红后修；手机/模拟宽屏详情进入与来源项回焦已核对；翻页/同词重搜清理旧回焦请求已有源码契约 | IME 原场景已复现，单轮 TSX 外层避让实验未通过、代码已撤，转 [K109](#android-ime-原生避让)；详情标题读屏语境丢失、手机单次宿主回跳、导航位移与完整键盘验收仍未闭环；不改固定 NSH |
+| [K108](evidence/K108_ANDROID_KEYBOARD.md) | DOING | Escape、导航/样本焦点环及详情命名焦点已先红后修；导航常态 2dp 占位后手机/宽屏 bounds 不动；详情标题 announce 单次全文 TTS 完成，清理旧回焦请求补原生观察 | IME 转 [K109](#android-ime-原生避让)；宽屏清理上下文后回空名宿主，责任未定；标题后仍重复返回按钮语音；历史 26/52ms 回跳需 NSH 插桩，本分支不再深挖；完整键盘验收未闭环，不改固定 NSH |
 | [K109](evidence/K108_ANDROID_KEYBOARD.md#11-ime-外层-tsx-单轮实验2026-12-07) | TODO | K108 外层 inset 实验能露出读取/底栏，但输入框仍异常移位或被缩短 viewport 裁掉；实验未保留 | 需 NSH 输入框自动 padding / 布局后 reveal 与按钮焦点避让复核和修复；不改本地固定 NSH，不因任务登记声称具体调用时序已证实 |
 
 表中 P0/P1/P2 为紧急度，S/M/L 为相对规模，均不是阶段编号或人日承诺。K068–K089 是个人资料/Web 增量，细化见 [专项计划](PERSONAL_VAULT_PLAN.md)；K090–K096 是 [ADR-0008](0008-nsh-unified-clients.md) 的 NSH 迁移与桌面交付任务，状态以上表为准。
@@ -259,7 +259,7 @@ iOS与Android同期设计；[M01–M24专项子任务](MOBILE_SYNC_TASKS.md)从�
 
 | ID | 优先级/角色/规模 | 依赖 | 交付物 | 验收 |
 | --- | --- | --- | --- | --- |
-| K108 | P0/UI+原生+质量/M | 先隔离 TSX 与 NSH 焦点/Escape 路由，再动手，不改固定 NSH | 针对 aa327bf / [K091 §14](evidence/K091_ANDROID.md#14-android-键盘导航切片2026-12-07) 四项问题，已完成 Escape、导航/样本焦点环与详情返回/来源项恢复的分离回归及 TSX 修复；[独立证据](evidence/K108_ANDROID_KEYBOARD.md) 含源码契约限制、手机/宽屏原生宿主身份及命名焦点实图；IME 单轮 TSX 外层避让实验失败已撤，转 [K109](#android-ime-原生避让)；补翻页/同词重搜清理待回焦契约 | DOING；读屏进详情不再播报“条目详情：标题”、只听到“返回列表”是行为变化，未闭环，不随最终稳定算通过，后续用播报/窗格标题补而不靠挪焦点；TalkBack 回跳仅手机单次采样，宽屏回焦依赖来源行再次 onLayout；IME、导航位移及完整键盘矩阵未通过；不以源码契约代替原生快速事件时序或最后稳定抵扣其余失败 |
+| K108 | P0/UI+原生+质量/M | 先隔离 TSX 与 NSH 焦点/Escape 路由，再动手，不改固定 NSH | 针对 aa327bf / [K091 §14](evidence/K091_ANDROID.md#14-android-键盘导航切片2026-12-07) 四项问题，已完成 Escape、导航/样本焦点环与详情返回/来源项恢复的分离回归及 TSX 修复；[独立证据](evidence/K108_ANDROID_KEYBOARD.md) 含源码契约限制、宿主身份及实图；IME 外层实验失败已撤，转 [K109](#android-ime-原生避让)；§12 用同一 APK 补清理原生观察、导航占位无位移及标题全文播报 | DOING；历史只听“返回列表”的行为变化已用同处 announce 局部补回，但仍重复返回语音，不靠再挪焦点；26/52ms 仅手机单次采样，回跳需 NSH 插桩，本分支不再深挖；宽屏回焦仍依赖来源行再次 onLayout，清理上下文后有宿主焦点回退，责任未定；IME/完整矩阵未闭环，不以无旧行抢焦或最后稳定抵扣其余失败，也不以源码契约替代原生快速事件时序 |
 
 ## Android IME 原生避让
 
