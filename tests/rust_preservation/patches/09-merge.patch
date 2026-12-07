@@ -1,0 +1,582 @@
+diff --git a/src/db/merge.rs b/src/db/merge.rs
+index 6a51294..7fd434b 100644
+--- a/src/db/merge.rs
++++ b/src/db/merge.rs
+@@ -4,13 +4,17 @@
+ //! types in this module describe what a merge changed, via the returned
+ //! [`MergeLog`].
+ 
+-use std::{collections::HashSet, ops::Deref};
++use std::collections::{HashMap, HashSet};
+ 
+ use chrono::NaiveDateTime;
+ use thiserror::Error;
++use uuid::Uuid;
+ 
+ use crate::{
+-    db::{CustomIconId, Entry, EntryId, Group, GroupId, GroupRef, History, MoveGroupError, Times},
++    db::{
++        types::entry::trim_history, Attachment, AttachmentId, CustomIconId, Entry, EntryId, Group, GroupId, GroupRef,
++        History, Icon, MoveGroupError, Times,
++    },
+     Database,
+ };
+ 
+@@ -85,8 +89,27 @@ impl Database {
+     /// This function will use the UUIDs to detect what entries and groups are the same.
+     pub fn merge(&mut self, other: &Database) -> Result<MergeLog, MergeError> {
+         let mut log = MergeLog::default();
+-        merge_icons(self, other, &mut log)?;
+-        merge_groups(self, other, &mut log)?;
++        // The merge runs on a copy, so an error leaves `self` as it was.
++        let mut merged = self.clone();
++        let unreferenced: HashSet<AttachmentId> = merged
++            .attachments
++            .iter()
++            .filter(|(_, attachment)| attachment.entries.is_empty())
++            .map(|(&id, _)| id)
++            .collect();
++        merge_icons(&mut merged, other, &mut log)?;
++        let touched = merge_groups(&mut merged, other, &mut log)?;
++        rebuild_references(&mut merged, &unreferenced);
++        // An object that is back must not stay recorded as deleted: the next merge would delete it.
++        let present: HashSet<Uuid> = (merged.entries.keys().map(|id| id.uuid()))
++            .chain(merged.groups.keys().map(|id| id.uuid()))
++            .chain(merged.custom_icons.keys().map(|id| id.uuid()))
++            .collect();
++        merged.deleted_objects.retain(|uuid, _| !present.contains(uuid));
++        for id in touched {
++            trim_history(&mut merged, id);
++        }
++        *self = merged;
+ 
+         Ok(log)
+     }
+@@ -111,7 +134,11 @@ fn get_last_update(group: GroupRef<'_>) -> Option<NaiveDateTime> {
+ /// Merge groups from `source` into `dest`, appending to a log of the merge process.
+ ///
+ /// NOTE: this function will also call `merge_entries` to handle entries within the groups.
+-fn merge_groups(dest_db: &mut Database, source_db: &Database, log: &mut MergeLog) -> Result<(), MergeError> {
++fn merge_groups(
++    dest_db: &mut Database,
++    source_db: &Database,
++    log: &mut MergeLog,
++) -> Result<Vec<EntryId>, MergeError> {
+     let dest_groups = dest_db.groups.keys().cloned().collect::<HashSet<_>>();
+     let source_groups = source_db.groups.keys().cloned().collect::<HashSet<_>>();
+ 
+@@ -243,7 +270,7 @@ fn merge_groups(dest_db: &mut Database, source_db: &Database, log: &mut MergeLog
+     // perform the entry merges now that all groups that need adding are added but the groups that
+     // need deleting still haven't been deleted, so that the entries can still be accessed and
+     // generate events
+-    merge_entries(dest_db, source_db, log)?;
++    let touched = merge_entries(dest_db, source_db, log)?;
+ 
+     // perform all group deletions
+     while let Some(id) = to_delete.pop() {
+@@ -367,11 +394,140 @@ fn merge_groups(dest_db: &mut Database, source_db: &Database, log: &mut MergeLog
+         group.move_to(parent_id)?;
+     }
+ 
+-    Ok(())
++    Ok(touched)
+ }
+ 
+ /// Merge entries from `source` into `dest`, appending to a log of the merge process.
+-fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLog) -> Result<(), MergeError> {
++/// Attachment ids are per database. Bring a source version's attachments into the destination,
++/// reusing identical content already there, and point the version at them.
++fn import_version(
++    dest_db: &mut Database,
++    source_db: &Database,
++    imported: &mut HashMap<AttachmentId, AttachmentId>,
++    version: &Entry,
++) -> Entry {
++    let mut version = version.clone();
++    version.history = None;
++    for (name, id) in std::mem::take(&mut version.attachments) {
++        // a reference without content has nothing to bring over
++        let Some(source) = source_db.attachments.get(&id) else {
++            continue;
++        };
++        let id = *imported.entry(id).or_insert_with(|| {
++            let same = dest_db
++                .attachments
++                .values()
++                .filter(|attachment| attachment.data == source.data)
++                .map(|attachment| attachment.id)
++                .min();
++            same.unwrap_or_else(|| {
++                let id = AttachmentId::next_free(dest_db);
++                dest_db.attachments.insert(
++                    id,
++                    Attachment {
++                        id,
++                        entries: HashSet::new(),
++                        data: source.data.clone(),
++                    },
++                );
++                id
++            })
++        });
++        // Keep reused content alive until the final reference rebuild, including across deletions.
++        if let Some(attachment) = dest_db.attachments.get_mut(&id) {
++            attachment.entries.insert((version.id, None));
++        }
++        version.attachments.insert(name, id);
++    }
++    version
++}
++
++/// The lowest id among the attachments with the same content, for each attachment.
++///
++/// A pool can hold the same content more than once, and which copy a version points at says
++/// nothing about the version: two versions with the same files are the same.
++fn canonical_attachments(db: &Database) -> HashMap<AttachmentId, AttachmentId> {
++    let mut lowest: HashMap<(&[u8], bool), AttachmentId> = HashMap::new();
++    for attachment in db.attachments.values() {
++        let content = (attachment.data.get().as_slice(), attachment.data.is_protected());
++        let id = lowest.entry(content).or_insert(attachment.id);
++        *id = (*id).min(attachment.id);
++    }
++    db.attachments
++        .values()
++        .map(|attachment| {
++            let content = (attachment.data.get().as_slice(), attachment.data.is_protected());
++            (attachment.id, lowest[&content])
++        })
++        .collect()
++}
++
++/// [`import_version`] for an entry and every version in its history.
++fn import_entry(
++    dest_db: &mut Database,
++    source_db: &Database,
++    imported: &mut HashMap<AttachmentId, AttachmentId>,
++    entry: &Entry,
++) -> Entry {
++    let mut current = import_version(dest_db, source_db, imported, entry);
++    current.history = entry.history.as_ref().map(|history| History {
++        entries: history
++            .entries
++            .iter()
++            .map(|version| import_version(dest_db, source_db, imported, version))
++            .collect(),
++    });
++    current
++}
++
++/// Derive the back-references of attachments and custom icons again from the entries and groups.
++///
++/// Merging adds, replaces and reorders versions, and icons copied from the source carry the
++/// source's references. Content that lost its last reference goes; a pool item that was
++/// unreferenced before the merge is left alone.
++fn rebuild_references(db: &mut Database, unreferenced: &HashSet<AttachmentId>) {
++    for attachment in db.attachments.values_mut() {
++        attachment.entries.clear();
++    }
++    for icon in db.custom_icons.values_mut() {
++        icon.entries.clear();
++        icon.groups.clear();
++    }
++    for (&id, entry) in &db.entries {
++        let history = entry.history.iter().flat_map(|history| &history.entries);
++        let versions = std::iter::once((None, entry)).chain(history.enumerate().map(|(i, v)| (Some(i), v)));
++        for (index, version) in versions {
++            for attachment in version.attachments.values() {
++                if let Some(attachment) = db.attachments.get_mut(attachment) {
++                    attachment.entries.insert((id, index));
++                }
++            }
++            if let Some(icon) = version.icon.as_ref().and_then(Icon::custom_id) {
++                if let Some(icon) = db.custom_icons.get_mut(&icon) {
++                    icon.entries.insert((id, index));
++                }
++            }
++        }
++    }
++    for (&id, group) in &db.groups {
++        if let Some(icon) = group.icon.as_ref().and_then(Icon::custom_id) {
++            if let Some(icon) = db.custom_icons.get_mut(&icon) {
++                icon.groups.insert(id);
++            }
++        }
++    }
++    db.attachments
++        .retain(|id, attachment| !attachment.entries.is_empty() || unreferenced.contains(id));
++}
++
++/// Returns the entries whose history changed.
++fn merge_entries(
++    dest_db: &mut Database,
++    source_db: &Database,
++    log: &mut MergeLog,
++) -> Result<Vec<EntryId>, MergeError> {
++    let mut imported = HashMap::new();
++    let mut touched = Vec::new();
+     let dest_entries = dest_db.entries.keys().cloned().collect::<HashSet<_>>();
+     let source_entries = source_db.entries.keys().cloned().collect::<HashSet<_>>();
+ 
+@@ -414,6 +570,7 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+         }
+ 
+         let parent_id = source_entry.parent().id();
++        let adopted = import_entry(dest_db, source_db, &mut imported, &source_entry);
+ 
+         let Some(mut parent) = dest_db.group_mut(parent_id) else {
+             log.warnings.push(format!(
+@@ -428,7 +585,8 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+             .add_entry_with_id(id)
+             .expect("entry to be (re-)added should not exist yet");
+ 
+-        *entry = source_entry.deref().clone();
++        *entry = adopted;
++        touched.push(id);
+ 
+         log.events.push(MergeEvent {
+             target: MergeEventTarget::Entry(id),
+@@ -465,6 +623,9 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+         }
+     }
+ 
++    // Deletions can free ids. Below, imports only add content; new ids map to themselves.
++    let canonical = canonical_attachments(dest_db);
++
+     // Handle entries that exist in both source and destination.
+     for &id in dest_entries.intersection(&source_entries) {
+         #[allow(clippy::unwrap_used)] // id is guaranteed to exist in both dest and source
+@@ -516,6 +677,10 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+             Times::epoch()
+         });
+ 
++        // From here on the merge works on copies: importing attachments needs the database.
++        #[allow(clippy::unwrap_used)] // id is guaranteed to exist in both dest and source
++        let dest_entry = dest_db.entries.get(&id).unwrap().clone();
++
+         let dest_last_modification = dest_entry.times.last_modification.unwrap_or_else(|| {
+             log.warnings.push(format!(
+                 "Destination entry {} did not have a last modification timestamp",
+@@ -524,17 +689,23 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+             Times::now()
+         });
+ 
++        let mut source_entry = import_entry(dest_db, source_db, &mut imported, &source_entry);
++
+         if dest_last_modification == source_last_modification {
+-            if have_entries_diverged(&dest_entry, &source_entry) {
++            if have_entries_diverged(&dest_entry, &source_entry, &canonical) {
+                 // This should never happen.
+                 //
+                 // An entry was updated without updating the last modification timestamp.
+                 return Err(MergeError::EntryModificationTimeNotUpdated(id));
+             }
+-            continue;
++            // Same current version. The histories can still differ: one side may have merged
++            // with a third copy since.
++            if dest_entry.history == source_entry.history {
++                continue;
++            }
+         }
+ 
+-        let source_history = source_entry.history.clone().unwrap_or_else(|| {
++        let source_history = source_entry.history.take().unwrap_or_else(|| {
+             log.warnings.push(format!("Source entry {} had no history.", id));
+             History::default()
+         });
+@@ -545,131 +716,142 @@ fn merge_entries(dest_db: &mut Database, source_db: &Database, log: &mut MergeLo
+             History::default()
+         });
+ 
+-        let mut merged_history = merge_history(&dest_history, &source_history, log)?;
+-        let merged_location_timestamp = dest_entry
+-            .times
+-            .location_changed
+-            .or(source_entry.times.location_changed);
+-
+-        if source_last_modification > dest_last_modification {
+-            // add the previous dest entry to history if it has diverged
+-            if let Some(last_history_entry) = merged_history.entries.first() {
+-                if have_entries_diverged(&dest_entry, last_history_entry) {
+-                    let mut dest_entry_for_history = dest_entry.deref().clone();
+-                    dest_entry_for_history.history = None;
+-                    merged_history.add_entry(dest_entry_for_history);
+-                }
+-            }
+-
+-            // The source entry is more recent than the destination entry. Replace dest with source.
+-            dest_entry.times.last_modification = source_entry.times.last_modification;
+-            dest_entry.fields = source_entry.fields.clone();
+-            dest_entry.autotype = source_entry.autotype.clone();
+-            dest_entry.tags = source_entry.tags.clone();
+-            dest_entry.custom_data = source_entry.custom_data.clone();
+-            dest_entry.icon = source_entry.icon.clone();
+-            dest_entry.foreground_color = source_entry.foreground_color.clone();
+-            dest_entry.background_color = source_entry.background_color.clone();
+-            dest_entry.override_url = source_entry.override_url.clone();
+-            dest_entry.quality_check = source_entry.quality_check;
+-
+-            // TODO: attachments and custom_icons_id
++        let mut current = dest_entry.clone();
++        let mut loser = if source_last_modification > dest_last_modification {
++            // The source entry is more recent than the destination entry. Replace dest with source,
++            // keeping where the destination has it.
++            current.times = source_entry.times.clone();
++            current.times.location_changed = dest_entry
++                .times
++                .location_changed
++                .or(source_entry.times.location_changed);
++            current.fields = source_entry.fields.clone();
++            current.autotype = source_entry.autotype.clone();
++            current.tags = source_entry.tags.clone();
++            current.custom_data = source_entry.custom_data.clone();
++            current.icon = source_entry.icon.clone();
++            current.foreground_color = source_entry.foreground_color.clone();
++            current.background_color = source_entry.background_color.clone();
++            current.override_url = source_entry.override_url.clone();
++            current.quality_check = source_entry.quality_check;
++            current.attachments = source_entry.attachments.clone();
+ 
+             log.events.push(MergeEvent {
+                 target: MergeEventTarget::Entry(id),
+                 event_type: MergeEventType::Updated,
+             });
++            dest_entry
++        } else {
++            current.times.location_changed = current
++                .times
++                .location_changed
++                .or(source_entry.times.location_changed);
++            source_entry
++        };
++
++        // The version that lost stays in the history unless it is already there, so a concurrent
++        // edit is never dropped. History is oldest first.
++        loser.history = None;
++        let mut dest_history = dest_history;
++        if have_entries_diverged(&loser, &current, &canonical) {
++            dest_history.entries.push(loser);
+         }
++        let merged_history = merge_history(&dest_history, &source_history, &canonical, dest_db, log)?;
+ 
+-        dest_entry.history = Some(merged_history);
+-        dest_entry.times.location_changed = merged_location_timestamp;
++        current.history = Some(merged_history);
++        dest_db.entries.insert(id, current);
++        touched.push(id);
+     }
+ 
+-    Ok(())
++    Ok(touched)
+ }
+ 
+ /// Merge two histories together, returning the merged history.
+-fn merge_history(dest: &History, source: &History, log: &mut MergeLog) -> Result<History, MergeError> {
+-    let mut entries: Vec<Entry> = Vec::new();
+-
+-    let mut entries_dest: Vec<Entry> = dest.entries.to_vec();
+-    let mut entries_source: Vec<Entry> = source.entries.to_vec();
+-
+-    for e in entries_dest.iter_mut() {
++fn merge_history(
++    dest: &History,
++    source: &History,
++    canonical: &HashMap<AttachmentId, AttachmentId>,
++    db: &Database,
++    log: &mut MergeLog,
++) -> Result<History, MergeError> {
++    let mut entries: Vec<Entry> = dest.entries.iter().chain(&source.entries).cloned().collect();
++    for e in &mut entries {
++        for id in e.attachments.values_mut() {
++            *id = *canonical.get(id).unwrap_or(id);
++        }
+         if e.times.last_modification.is_none() {
+             log.warnings.push(format!(
+-                "Destination history entry {} did not have a last modification timestamp",
++                "History entry {} did not have a last modification timestamp",
+                 e.id()
+             ));
+             e.times.last_modification = Some(Times::epoch());
+         }
+     }
+ 
+-    for e in entries_source.iter_mut() {
+-        if e.times.last_modification.is_none() {
++    entries.sort_by(|a, b| {
++        let [a_times, b_times] = [a, b].map(|e| (
++            e.times.creation, e.times.last_access, e.times.expiry, e.times.location_changed,
++            e.times.expires, e.times.usage_count, e.parent.uuid(),
++            e.previous_parent_group.map(|id| id.uuid()),
++        ));
++        a.times.last_modification.cmp(&b.times.last_modification)
++            .then_with(|| history_content_cmp(a, b, db))
++            .then_with(|| a_times.cmp(&b_times))
++    });
++    entries.dedup_by(|a, b| {
++        a.times.last_modification == b.times.last_modification
++            && history_content_cmp(a, b, db).is_eq()
++    });
++    for group in entries.chunk_by(|a, b| a.times.last_modification == b.times.last_modification) {
++        if group.len() > 1 && group.iter().any(|version| !dest.entries.iter().any(|old| {
++            old.times.last_modification.unwrap_or_else(Times::epoch) == version.times.last_modification.unwrap_or_else(Times::epoch)
++                && history_content_cmp(old, version, db).is_eq()
++        })) {
+             log.warnings.push(format!(
+-                "Source history entry {} did not have a last modification timestamp",
+-                e.id()
++                "History entries for {} have the same modification timestamp {:?} but have diverged.",
++                group[0].id(), group[0].times.last_modification,
+             ));
+-            e.times.last_modification = Some(Times::epoch());
+         }
+     }
+-
+-    entries_dest.sort_by_key(|e| e.times.last_modification);
+-    entries_source.sort_by_key(|e| e.times.last_modification);
+-
+-    // perform a merge of both histories, which are sorted by last modification time.
+-    //
+-    // this code has a lot of unwraps but they are all checked - entry lists are checked for
+-    // emptiness, and times are made not-none before sorting, so the unwraps should never panic.
+-    #[allow(clippy::unwrap_used)]
+-    loop {
+-        match (entries_dest.is_empty(), entries_source.is_empty()) {
+-            (false, false) => {
+-                // Both histories have entries left to process.
+-                let dest_entry = entries_dest.last().unwrap();
+-                let source_entry = entries_source.last().unwrap();
+-
+-                let dest_time = dest_entry.times.last_modification.unwrap();
+-
+-                let source_time = source_entry.times.last_modification.unwrap();
+-
+-                if dest_time > source_time {
+-                    entries.push(entries_dest.pop().unwrap());
+-                } else if source_time > dest_time {
+-                    entries.push(entries_source.pop().unwrap());
+-                } else if have_entries_diverged(dest_entry, source_entry) {
+-                    log.warnings.push(format!(
+-                        "History entries for {} have the same modification timestamp {} but have diverged.",
+-                        dest_entry.id(),
+-                        source_time,
+-                    ));
+-
+-                    // Both entries have the same timestamp but are different.
+-                    entries.push(entries_dest.pop().unwrap());
+-                    entries.push(entries_source.pop().unwrap());
+-                } else {
+-                    // The entries are the same, so we can just take one of them.
+-                    entries.push(entries_dest.pop().unwrap());
+-                    entries_source.pop();
+-                }
+-            }
+-
+-            (true, false) => {
+-                // Only the source history has entries left to process - just take them all.
+-                entries.push(entries_source.pop().unwrap());
+-            }
+-            (false, true) => {
+-                // Only the destination history has entries left to process - just take them all.
+-                entries.push(entries_dest.pop().unwrap());
+-            }
+-            (true, true) => break,
+-        }
+-    }
+-
+     Ok(History { entries })
+ }
+ 
++/// Compare content without pool-local ids, map iteration order, timestamps or location.
++fn history_content_cmp(a: &Entry, b: &Entry, db: &Database) -> std::cmp::Ordering {
++    let [a_key, b_key] = [a, b].map(|e| {
++        let mut fields: Vec<_> = e.fields.iter()
++            .map(|(name, value)| (name, value.is_protected(), value.get())).collect();
++        fields.sort();
++        let mut custom: Vec<_> = e.custom_data.iter().map(|(name, item)| {
++            let value = item.value.as_ref().map(|value| match value {
++                crate::db::CustomDataValue::String(text) => (false, text.as_bytes()),
++                crate::db::CustomDataValue::Binary(bytes) => (true, bytes.as_slice()),
++            });
++            (name, value, item.last_modification_time)
++        }).collect();
++        custom.sort();
++        let mut attachments: Vec<_> = e.attachments.iter().map(|(name, id)| {
++            (name, db.attachments.get(id).map(|file| (file.data.is_protected(), file.data.get().as_slice())))
++        }).collect();
++        attachments.sort();
++        let autotype = e.autotype.as_ref().map(|value| (
++            value.enabled, &value.default_sequence,
++            matches!(value.data_transfer_obfuscation, crate::db::DataTransferObfuscation::UseClipboard),
++            value.associations.iter().map(|v| (&v.window, &v.sequence)).collect::<Vec<_>>(),
++        ));
++        let icon = e.icon.as_ref().map(|icon| match icon {
++            Icon::BuiltIn(index) => (0, *index, 0),
++            Icon::Custom(id) => (1, 0, id.uuid().as_u128()),
++            Icon::BuiltInAndCustom(index, id) => (2, *index, id.uuid().as_u128()),
++        });
++        (e.id.uuid(), fields, autotype, &e.tags, custom, icon,
++            e.foreground_color.as_ref().map(|c| (c.r, c.g, c.b)),
++            e.background_color.as_ref().map(|c| (c.r, c.g, c.b)),
++            &e.override_url, e.quality_check, attachments)
++    });
++    a_key.cmp(&b_key)
++}
++
+ /// Merge custom icons, returning the merged history
+ fn merge_icons(dest_db: &mut Database, source_db: &Database, log: &mut MergeLog) -> Result<(), MergeError> {
+     let dest_icons = dest_db.custom_icons.keys().cloned().collect::<HashSet<_>>();
+@@ -804,18 +986,27 @@ fn have_groups_diverged(a: &Group, b: &Group) -> bool {
+     !a.eq(&b)
+ }
+ 
+-/// Check if two entries are dissimilar, ignoring their timestamps.
+-fn have_entries_diverged(a: &Entry, b: &Entry) -> bool {
++/// Check if two entries are dissimilar, ignoring their timestamps and where they are: a move is
++/// merged by its own timestamp and is not a change of content.
++///
++/// Attachments are compared through `canonical` ([`canonical_attachments`]).
++fn have_entries_diverged(a: &Entry, b: &Entry, canonical: &HashMap<AttachmentId, AttachmentId>) -> bool {
+     let new_times = Times::default();
+ 
+     let mut a = a.clone();
+     a.times = new_times.clone();
+     a.history = None;
++    a.parent = b.parent;
++    a.previous_parent_group = b.previous_parent_group;
+ 
+     let mut b = b.clone();
+     b.times = new_times.clone();
+     b.history = None;
+ 
++    for id in a.attachments.values_mut().chain(b.attachments.values_mut()) {
++        *id = *canonical.get(id).unwrap_or(id);
++    }
++
+     !a.eq(&b)
+ }
+ 
+diff --git a/src/db/types/attachment.rs b/src/db/types/attachment.rs
+index c2be04b..008f328 100644
+--- a/src/db/types/attachment.rs
++++ b/src/db/types/attachment.rs
+@@ -9,7 +9,7 @@ use crate::{
+ };
+ 
+ /// Identifier for an [Attachment]
+-#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
++#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy, Hash)]
+ #[cfg_attr(feature = "serialization", derive(serde::Serialize))]
+ pub struct AttachmentId(usize);
+ 
+diff --git a/src/db/types/entry.rs b/src/db/types/entry.rs
+index 8954f76..925e4e1 100644
+--- a/src/db/types/entry.rs
++++ b/src/db/types/entry.rs
+@@ -208,7 +208,7 @@ impl Entry {
+ }
+ 
+ /// Drop the history versions over `HistoryMaxItems`/`HistoryMaxSize`, oldest first.
+-fn trim_history(database: &mut Database, id: EntryId) {
++pub(crate) fn trim_history(database: &mut Database, id: EntryId) {
+     let Some(history) = database.entries.get(&id).and_then(|entry| entry.history.as_ref()) else {
+         return;
+     };

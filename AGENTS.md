@@ -35,12 +35,12 @@
 
 ## 开发与交接
 
-云端或新克隆先读 `docs/CLOUD_HANDOFF.md`，运行 `python3 -B scripts/check.py`；项目不依赖 GLD 或某个模型宿主，使用当前环境可用的文件、终端与 Git 工具。
+云端或新克隆先读 `docs/HANDOFF.md`，运行 `python3 -B scripts/check.py`；项目不依赖 GLD 或某个模型宿主，使用当前环境可用的文件、终端与 Git 工具。
 
 先读 `README.md`、`adr/IMPLEMENTATION_PLAN.md`、`adr/TASKS.md` 和 `adr/REAL_DATA_RULES.md`；客户端选型先读 `adr/0008-nsh-unified-clients.md`；新领域和 Web 另读 `adr/0006-personal-data-vault.md`、`adr/0007-web-vault-client.md`、`adr/PERSONAL_VAULT_SPEC.md`、`adr/PERSONAL_VAULT_PLAN.md`。涉及秘密、授权、联网或跨进程的改动对照 `adr/THREAT_MODEL.md`，能力显示按 `adr/CAPABILITIES.md` 的状态规则。主任务状态只在 TASKS 维护，STATUS 记录进展与历史；每次仅领取明确任务及其依赖，交付代码、测试、证据、限制，并同步状态。不得仅因写了代码就勾选验收。
 
 本仓库只用 `xwfe` 身份提交：仓库级 `user.name=xwfe`，`user.email` 为 xwfe 的 GitHub noreply 地址；不得依赖云端环境默认身份，不改全局 Git 身份。每个独立变更按合理粒度提交。推送窗口、PR 数量与推送前回归门禁见 [docs/HANDOFF.md](docs/HANDOFF.md)；推送、部署和历史改写分别遵守当前授权。
 
-所有 PR 描述与提交信息都要简洁直接，避免冗长密集。
+所有 PR 描述与提交信息都要简洁直接，避免冗长密集；PR 必填项（头 SHA、门禁实际数字、已知限制等）按 [HANDOFF §4.2](docs/HANDOFF.md#42-pr) 保留，每项一行。
 
 协议兼容性、加密写入、权限、数据迁移由独立审查者复核。新增第三方库要记录许可证、固定版本、维护情况与替换边界。不要未经请求安装工具链、初始化 Git、提交或发布。

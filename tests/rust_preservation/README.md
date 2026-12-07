@@ -34,7 +34,7 @@ python3 -B tests/run_python_tests.py --suite oracle --pattern test_rust_third_pa
 
 测试按“仅编辑目标 UserName、更新修改时间、追加一份完整旧快照”的契约比较全文，历史容器不作为忽略项。Rust 双图标测试从既有合成生成器创建临时输入，经公开 API 读取。原 12 组矩阵按全文比较已无差异；构造的交错顺序只断言“条目在前、子组在后、各自相对顺序不变”。
 
-Rust API 测试另用登记过的 v41-vault-edit1 样本（构建时先核对 vault_manifest 中的哈希）覆盖共享附件和只在历史里出现的附件。Rust API 测试还会打开全部登记样本，确认扫描表不会误拦真实客户端写的文件。_merge 未启用，其历史排序契约未调整。旧格式写入、未知扩展及其余限制见 [补丁证据](../../adr/evidence/K003_RUST_PATCH.md)。
+Rust API 测试另用登记过的 v41-vault-edit1 样本（构建时先核对 vault_manifest 中的哈希）覆盖共享附件和只在历史里出现的附件。Rust API 测试还会打开全部登记样本，确认扫描表不会误拦真实客户端写的文件。常规 helper 未启用 `_merge`；第九补丁的隔离合并实验见下文。旧格式写入、未知扩展及其余限制见 [补丁证据](../../adr/evidence/K003_RUST_PATCH.md)。
 
 补丁不直接应用于系统缓存，也不接入客户端；升级候选版本时须重新核对来源、调用链与全部回归。
 
@@ -58,6 +58,16 @@ python3 -B tests/rust_preservation/official_roundtrip.py generate --tools "$HOME
 
 严格 oracle 没有被改动：Rust 输出的根组 `EnableAutoType`/`EnableSearching` 为小写 `null`，官方写作 `Null`；每腿两项原始差异完整登记。诊断只识别这两个路径的这两种精确拼写，其余差异仍失败；测试另断言严格比较确实拒绝、漏编辑/空结果/额外改动/错误密码均被拒绝。官方重开时检查两个设置的 `HasValue` 都为 false，不能用这里的有限表示分析宣称整个候选已无损。
 
-`merge_probe.py` 校验原 Cargo.lock 的 keepass 0.15.3 归档，在隔离临时 manifest 启用原版 `_merge`，不改变现有依赖/锁/生产 features。四项 Rust 诊断覆盖 no-op、同时间当前条目冲突报错、新源无历史时目的旧快照丢失、新源附件不应用。后两项现已保存为新文件、真实重开并再次另存；6 项 Python 检查用独立 oracle 核对两次输出、完整未修改语义、附件池、精确缺陷路径及空结果/错误密码/无关变更等负控制。
+`merge_probe.py` 校验原 Cargo.lock 的 keepass 0.15.3 归档，在隔离临时 manifest 启用 `_merge`，不改变现有依赖/锁/生产 features；产物只在临时 target 子目录，结束即清理。
 
-追加 `--preservation` 会在同一隔离副本应用原八补丁、同时启用 save_kdbx4 与 `_merge`，运行 5 项 merge 探针及原 16 项 preservation 测试，再执行上述 oracle。新增探针确认追加历史被 merge 改为倒序并进入保存重开结果。**联合编译能通过，不代表契约兼容；两项旧缺陷仍在。** 原生产 features、补丁文本、包缓存及登记样本均不变；产物只在临时 target 子目录，结束即清理。详细命令、全量 Python 回归的 Linux 阻塞及剩余合并矩阵见 [K003](../../adr/evidence/K003.md)。
+- **不带参数：** 只开原版 `_merge`。四项 Rust 诊断覆盖 no-op、同时间当前条目冲突报错、目的旧快照丢失、源附件不应用；后两项存成新文件、重开、再另存，由独立 oracle 核对精确缺陷路径。通过表示缺陷仍在。
+- **`--eight-only`：** 保留原八补丁加 `_merge` 的 5 项缺陷探针和 16 项 API 测试；历史倒序、旧快照和源附件缺失的断言原样保留。这是历史记录中旧 `--preservation` 命令的对应模式。
+- **`--preservation`：** 应用八补丁加 [09-merge.patch](patches/09-merge.patch)，运行 [merge_fixed.rs](tests/merge_fixed.rs) 的 25 项合并用例（含同时间历史收敛、删除后附件编号复用、归一表有效期和源独有条目历史上限回归）和原 16 项保留测试；同样的两组输入必须与完整期望树无差异。
+- **再加 `--official TOOLS MONO_ROOT`：** 把每组输入交给官方 KeePass 2.62 同步，比较合并语义的投影（位置、各版本内容与附件、墓碑）。
+
+~~~sh
+python3 -B tests/rust_preservation/merge_probe.py --eight-only
+python3 -B tests/rust_preservation/merge_probe.py --preservation --official "$HOME/k090-logs/k003-official" "$HOME/.local/mono-k003"
+~~~
+
+09 只在这里应用：`build.py` 和共用核心仍是八个补丁，**生产合并没有打开**。规则、对照结果和未解决项见 [K003_RUST_PATCH 第 12 节](../../adr/evidence/K003_RUST_PATCH.md)。
