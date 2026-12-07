@@ -43,3 +43,36 @@ fn 样本选择器源码契约回归_不是运行时焦点样式断言() {
         shared_focus(&source, &format!("testID=\"{id}\""));
     }
 }
+
+fn function_body<'a>(source: &'a str, name: &str) -> &'a str {
+    let source = &source[source.find(&format!("function{name}(")).expect("目标函数必须存在")..];
+    let start = source.find('{').unwrap();
+    let mut depth = 0;
+    for (index, ch) in source[start..].char_indices() {
+        match ch {
+            '{' => depth += 1,
+            '}' => { depth -= 1; if depth == 0 { return &source[start..start + index + 1]; } }
+            _ => {}
+        }
+    }
+    panic!("目标函数体必须闭合");
+}
+
+#[test]
+fn 锁库清理待回焦源码契约回归_不是运行时焦点断言() {
+    let source = compact(include_str!("../../VaultPanel.tsx"));
+    assert!(function_body(&source, "clearUi").contains("returnFocus=\"\";"), "锁库必须丢弃旧来源行");
+}
+
+#[test]
+fn 全局换查询清理待回焦源码契约回归_不是运行时焦点断言() {
+    let source = compact(include_str!("../../VaultPanel.tsx"));
+    assert!(function_body(&source, "changeGlobal").contains("returnFocus=\"\";"), "全局换查询必须丢弃旧来源行");
+}
+
+#[test]
+fn 列表换查询清理待回焦源码契约回归_不是运行时焦点断言() {
+    let source = compact(include_str!("../../VaultPanel.tsx"));
+    assert!(opening(&source, "testID=\"search\"").contains("onChange={({value})=>changeQuery(value)}"));
+    assert!(function_body(&source, "changeQuery").contains("returnFocus=\"\";"));
+}

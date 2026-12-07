@@ -47,6 +47,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
   const pageSize = () => sample() === "baseline" ? 2 : 50;
 
   function clearGlobal() {
+    returnFocus = "";
     globalEpoch++;
     globalRows.set([]);
     globalQuery.set("");
@@ -69,6 +70,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
   });
   function closeGlobal() { clearDetail(); clearGlobal(); props.closeSearch?.(); }
   function changeGlobal(text: string) {
+    returnFocus = "";
     globalEpoch++;
     clearDetail();
     globalQuery.set(text);
@@ -77,6 +79,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     globalOffset.set(0);
     globalMessage.set(ticket ? "输入标题后搜索" : "先解锁密码库");
   }
+  function changeQuery(text: string) { returnFocus = ""; query.set(text); }
   async function searchGlobal(start: number) {
     if (globalBusy()) return;
     if (!ticket) { globalMessage.set("先解锁密码库"); return; }
@@ -226,6 +229,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     value.set("");
   }
   function clearUi() {
+    returnFocus = "";
     props.onClearUi?.();
     uiEpoch++;
     clearDetail();
@@ -354,7 +358,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     <Card title="条目">
       <Row>
         <View style={{ flex: 1 }}>
-          <Input testID="search" value={query()} onChange={({ value }) => query.set(value)} placeholder="搜索标题" accessibilityLabel="搜索标题" autoCapitalize="none" autoCorrect={false} style={fieldStyle()} focusStyle={fieldFocus()} />
+          <Input testID="search" value={query()} onChange={({ value }) => changeQuery(value)} placeholder="搜索标题" accessibilityLabel="搜索标题" autoCapitalize="none" autoCorrect={false} style={fieldStyle()} focusStyle={fieldFocus()} />
         </View>
         <Button testID="search-submit" label="搜索" kind="ghost" onPress={() => run(async () => { offset = 0; await page(); })} />
       </Row>

@@ -201,6 +201,8 @@ error 4 tests: 0 passed, 4 failed (4.6s)
 
 ### 8.3 Android 键盘与 TalkBack 抽查
 
+预审补记：本次把焦点移到返回按钮后，读屏进详情**不再播报“条目详情：标题”，只听到“返回列表”**；这是本次改动的行为变化，列为 K108 未闭环项，不随“最终稳定到返回按钮”算通过。后续用播报或窗格标题补语境，不靠再次挪焦点。TalkBack 回跳**仅手机档抽查，26/52ms 为单次采样**，不代表稳定时延或宽屏读屏结论。宽屏回焦依赖来源行在关闭详情后重新触发 onLayout；不能把同样 id 仍在树中视为已经保证回焦。
+
 `fixed.log` 两档均记录：Tab 到 `summary-row-0` → DPAD_DOWN 到 `summary-row-1` → Enter 打开，focused 为有名称的 `detail-back`；DPAD_RIGHT 到 `detail-lock`，DPAD_LEFT 后 Enter 返回来源行；再 Enter 重开、Escape 关闭，仍返回相同标题的 `summary-row-1`。`fixed-*-{opened,detail-dpad,back-closed,reopened,closed}` 保留截图、树、focused JSON、配置、activity/accessibility/input_method 转储；`detail-gallery.png` 已目视复核，返回/关闭按钮及回焦列表项均可见，只有合成数据。**本场景键盘落点可由 TSX 修复，未改 NSH；未扩称全部键盘验收通过。**
 
 手机另开 TalkBack 抽查。实际 `TYPE_VIEW_ACCESSIBILITY_FOCUSED` 与 TTS fragment 在 `talkback-logcat.txt.gz`，提取到 `talkback-focus-events.json`；采集动作期间不运行 uiautomator，避免 UIAutomation 暂停读屏服务。读屏最后停在“返回列表”；用户 Tab 后停在“锁库”，空闲阶段没有再次返回详情按钮；Escape 后最后停在原 `summary-row-0`。**并非完全无瞬态扰动**：进入时出现“返回列表 → 空名宿主 → 返回列表”（约 26ms），关闭时出现“来源行 → 宿主 → 来源行”（约 52ms）；宿主事件的 `focused=false`，这是 accessibility focus 的短暂同步，不是键盘最终落回宿主。完整零回跳、中文听感与整页读屏未通过本抽查证明，瞬态责任层仍未定，不以最后稳定掩盖中间事件。
@@ -252,7 +254,7 @@ RESTORE=PASS (1080x2400/420dpi reset; original IME/subtype/list, font/night; Tal
 
 原驱动只写 `accessibility_enabled=0`，没有清空 enabled_accessibility_services。本轮照做后，两包转储都显示 **TalkBack 实际仍绑定、触摸探索仍启用**，因此主对照不是“无读屏”验收；K091 当时缺少同阶段服务转储，不能倒推其实际绑定状态。
 
-另在两包显式清空服务列表重跑同一字段/硬件输入路径：服务确实未绑定，但字段阶段就没有完整 Gboard，IME source 顶边为 y=2337（底部仅 63px），Tab/DPAD 后也没有遮挡。`mInputShown=true` 在此仍为真，不能仅据它断言完整键盘可见。该组没有保持主对照的初始键盘高度，不能单独证明 TalkBack 是保持 IME 的原因。另存 head-explicit 控制：严格停用服务后点击字段显式打开 Gboard，再取 Tab/DPAD 后状态，以截图/window frame 为准。
+另在两包显式清空服务列表重跑同一字段/硬件输入路径：服务确实未绑定，但字段阶段就没有完整 Gboard，IME source 顶边为 y=2337（底部仅 63px），Tab/DPAD 后也没有遮挡。`mInputShown=true` 在此仍为真，不能仅据它断言完整键盘可见。该组没有保持主对照的初始键盘高度，不能单独证明 TalkBack 是保持 IME 的原因。另存 head-explicit 控制：严格停用服务后点击字段尝试显式打开 Gboard，但截图/window 仍只有底部 63px，未构成“完整 IME 已打开后 Tab”的等初态对照。首次驱动误把 XML bytes 当节点导致异常，原错误和修正后的重试均保留。
 
 上次 §3 的锁库页、严格停用读屏、点击主密码后跳导航，与本次已解锁字段读回路径及实际服务状态都不同；详情绑定在本轮未挂载，不能归因于 Escape 或详情回焦改动。服务是否绑定与键盘展示形态在本轮相关，但哪个 Gboard/Android/读屏调用维持或隐藏 IME 尚未跟踪，不将相关性称根因。
 
@@ -266,3 +268,9 @@ RESTORE=PASS (1080x2400/420dpi reset; original IME/subtype/list, font/night; Tal
 **分类未定**：TSX 底栏布局缺口已定位，但未证明根层 inset/reveal 替代与 NSH 输入框自动 padding、键盘显隐、读屏焦点可无损共存；也没有证据排除 TSX 方案而判“必须改 NSH”。直接隐藏 IME 不是本任务要求的避让修复。本轮只封存证据，不改 UI/NSH、不补伪运行时测试、不登记已修；下一步需要隔离根层避让与原生输入框 padding 的耦合及显隐时序，再决定修复层。
 
 两轮对照结束均恢复原 IME/子类型/启用列表、TalkBack 绑定/触摸探索、字号/夜间模式、尺寸/密度，确认 non-root adbd；当前头 APK 重新装回。K108 **DOING**，完整矩阵、真机、生产 writer、真实库写入、发行包与独立复核门禁不变。
+
+## 10. 详情焦点预审补充（2026-12-07）
+
+DetailFocus 四例重开详情增加标题断言，并固定普通列表查询，确认返回/重开同一“登录 Login”而非仅有详情容器。VaultPanel 在普通/全局换查询、关闭全局上下文及 clearUi（含锁库/撤权）时清空 returnFocus，避免未消费的旧行请求跨上下文遗留；正常关闭详情仍只在匹配来源行 layout 时消费一次。
+
+新增三项 **待回焦清理源码契约回归，不是运行时焦点断言**，检查 UI 查询回调接入与查询/锁库清理；修复前 3 failed，修复后与四例真实键盘重开标题回归一并进入全目录门禁。公开 headless API 无 focused 节点查询，本轮未复现原生快速事件时序中的旧行抢焦点，不以源码守卫冒充该时序已通过。日志在 `~/k090-logs/k108-detail-followup/`。未重建 APK/重做读屏或宽屏 onLayout 抽查；新增清理行为原生未验证。导航透明常态边框为可选项，本轮不做，保留位移记录。§8.3 的标题语境丢失、手机单次瞬态与宽屏依赖均仍未闭环。
