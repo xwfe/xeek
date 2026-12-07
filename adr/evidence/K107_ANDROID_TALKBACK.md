@@ -70,7 +70,7 @@ mount(App);
 
 `54-talkback-reader-00.png` 和 `54-talkback-reader-01.png` 分别显示该输入区域外层、内层的连续焦点框。树里 `focusable=false` 是键盘焦点属性，不足以证明 TalkBack 不会停靠容器。口令和搜索框也有相同包装结构，但这里不把它们各自的双停靠次数扩写成已独立测量。
 
-已核对固定版上游结构：`crates/nsh-platform-android/java/com/longbridge/nsh/Mounter.java` 为 input 创建 `InputBox`；`InputBox.java` 是包含 `EditText` 的 `FrameLayout`；`A11y.apply()` 对有 label 的传入 view 设置 `IMPORTANT_FOR_ACCESSIBILITY_YES` 和 content description。名称与编辑语义的映射分离是修复候选；第 6 节的新日志表明，最小示例实际停靠的是全屏祖先与 EditText，不能仅凭本节的树和焦点框把停靠节点认定为 InputBox 包装层。最终修复点尚未通过对照实验确定。
+已核对固定版上游结构：`crates/nsh-platform-android/java/com/longbridge/nsh/Mounter.java` 为 input 创建 `InputBox`；`InputBox.java` 是包含 `EditText` 的 `FrameLayout`；`A11y.apply()` 对有 label 的传入 view 设置 `IMPORTANT_FOR_ACCESSIBILITY_YES` 和 content description。名称与编辑语义的映射分离是修复候选；第 6 节的新日志表明，默认最小示例实际停靠的是全屏祖先与 EditText，不能仅凭本节的树和焦点框把停靠节点认定为 InputBox 包装层。第 7 节对照进一步区分默认祖先聚合与可迁移的包装层名称站；最终修复仍未实施或验证。
 
 ## 4. 已登记证据哈希
 
@@ -99,7 +99,7 @@ Android: an Input name is announced on a separate ancestor stop rather than its 
 - NSH v0.6.1, pinned commit `2f51d8611677c8a6bbad937b39756e8d0cc45350`.
 - Android 15 / API 35 Google APIs x86_64 emulator, Pixel 6 profile, 1080×2400 at 420 dpi.
 - Preinstalled TalkBack 15.0.0.639625893 and Google TTS; English system locale with Chinese synthetic labels; font scale 1.0.
-- Default NSH AppActivity, debug-key-signed APK. No physical-device result is claimed.
+- Default NSH AppActivity for section 6; a separate app-owned embedding Activity using the same pinned NshView for section 7, including a registered native EditText component. Debug-key-signed APKs, not physical-device results.
 
 ### Reproduction
 
@@ -115,11 +115,11 @@ A logical editable field should provide one named editable TalkBack stop, exposi
 
 The standalone example has two distinct stops: a full-screen focusable FrameLayout ancestor announces `用户名`; its editable descendant announces `合成输入. Edit box` when empty and `Editing. synthetic-user. Edit box. 合成输入` after editing. The editable node does not announce the field label `用户名`. Reverse traversal also separates the name from the editable node. A hardware double-tap activates the focused editor; native text input and deletion work. TTS speak calls and completion callbacks accompany these utterances; raw audio is retained.
 
-The labelled `talkback-input` wrapper is present in the hierarchy, but it was not the focus-event source in this standalone run. The observed ancestor has no view ID or content description and a full-screen rectangle. This refines the earlier wrapper-stop hypothesis rather than proving that the wrapper itself receives focus. Section 6 identifies the new evidence hashes; nothing has been submitted upstream.
+The labelled `talkback-input` wrapper is present in the hierarchy, but it was not the name-focus source in the default configuration. Section 7 identifies that ancestor as NshView. Removing the wrapper label removes the ancestor name stop; moving the input into a bounded parent does not. External Text is also aggregated by this ancestor. Making the wrapper explicitly accessible moves the name stop onto the wrapper; making the TSX root accessible moves it onto that root. Both still have two stops. Disabling focusability or accessibility importance on the actual NshView through inherited public Android View methods moves the name stop onto the InputBox wrapper rather than resolving it. The focusability control also initially opens the IME. Nothing has been submitted upstream.
 
-### Suspected cause — not a validated fix
+### Isolated ownership — not a validated fix
 
-The pinned Android implementation applies the input label to the InputBox FrameLayout, not its EditText. Separately, NshView is a focusable FrameLayout used as the keyboard-focus fallback. The observed full-screen ancestor stop is consistent with ancestor aggregation of the wrapper label. No label-removal or root-focusability control was run, so the precise contribution of each path remains unverified. A before/after native test is still required; changing only InputBox may not remove the extra ancestor stop.
+The pinned Android implementation applies the input label to the InputBox FrameLayout, not its EditText. A11y.apply sets screenReaderFocusable only for explicit accessible=true, while NshView is keyboard-focusable by default. The default name owner is the aggregating NshView; controls show that suppressing this ancestor merely exposes the separately labelled wrapper. Thus this is not just an extra root-focus flag: the input label remains separate from the editable semantic owner. A native EditText+hint in the same host has one named editable stop, as does InputBox with only the name as placeholder, empty and filled. These controls narrow the repair boundary but are not a before/after NSH fix or independent-label API validation.
 
 ### Possible fix directions
 
@@ -163,7 +163,7 @@ APK SHA-256：`9e85c97d8b1e7a7c237acf8e80780c1409a646b9ebddbff8a7d14a36ad33a58f`
 
 **对原假设的反证：** 新树仍有 `talkback-input` FrameLayout（`content-desc=用户名`、范围 `[84,210][996,357]`），但焦点日志中的名称站是无 view ID、无 content description 的全屏 FrameLayout；编辑站的 EditText 未关联 `用户名` 标签。不能仅凭类名相同把全屏祖先写成 InputBox 包装层。名称被祖先聚合朗读，与编辑语义分离；不是包装层直接停靠已获证明。
 
-固定源代码中，`Mounter.java:782` 创建 InputBox，`:1803` 对该 view 调用 `A11y.apply`；`InputBox.java:29、93` 分别为 FrameLayout 包装和原生 EditText；`A11y.java:67–78` 把名称和重要性设置在传入 view；`NshView.java:208–209` 保留根容器键盘焦点。这些是可达的映射/祖先聚合候选路径，**未做去标签或根焦点开关对照，尚不能裁定唯一根因**。修复应审查原生编辑节点名称/角色/动作的单一归属及祖先聚合；不要删除名称、隐藏编辑能力或直接取消根键盘焦点来规避。仍需修复前后及 masked、动态名称、真实中文组字、Tab 的回归。
+固定源代码中，`Mounter.java:782` 创建 InputBox，`:1803` 对该 view 调用 `A11y.apply`；`InputBox.java:29、93` 分别为 FrameLayout 包装和原生 EditText；`A11y.java:67–78` 把名称和重要性设置在传入 view；`NshView.java:208–209` 保留根容器键盘焦点。本节当时未做去标签或根焦点开关对照，不能裁定唯一根因；**第 7 节已追加这些对照，根开关不能解决名称/编辑分离**。修复应审查原生编辑节点名称/角色/动作的单一归属及祖先聚合；不要删除名称、隐藏编辑能力或直接取消根键盘焦点来规避。仍需修复前后及 masked、动态名称、真实中文组字、Tab 的回归。
 
 ### 采集方法与限制
 
@@ -194,3 +194,79 @@ APK SHA-256：`9e85c97d8b1e7a7c237acf8e80780c1409a646b9ebddbff8a7d14a36ad33a58f`
 | `hardware-edit-events.log` | `f6f32be3a7f88e19d2f8c5a9c3cfc72425fda06bae01e0522b33c618d12c7d54` |
 
 只完成最小复现与边界收窄，没有修复 NSH；K107 **TODO**、K091 **DOING** 不变。未验 masked、中文组字、Tab、动态名称、真机或其他平台；writer、真实数据、发行和独立安全复核门禁均未开放。
+
+## 7. 2026-12-07：名称站隔离变体
+
+### 同宿主输入与方法
+
+使用 [Isolation.tsx](../../tests/nsh_talkback_repro/Isolation.tsx)、[IsolationActivity.java](../../tests/nsh_talkback_repro/IsolationActivity.java)、[独立 manifest](../../tests/nsh_talkback_repro/IsolationManifest.xml) 和 [打包脚本](../../tests/nsh_talkback_repro/build_isolation.py)，步骤见 [复跑说明](../../tests/nsh_talkback_repro/README.md)。独立调试包 `dev.keex.talkbackisolate` 只注册一个 app 自有原生 EditText 组件，使用公开 NshView 构造、setParams、registerComponent、loadAssetBundle；不修改 NSH、无反射或内部字段操作。仍为固定 `2f51d861`、同一 keex35/API 35/420 dpi/字号 1.0，空 capabilities，无真实数据或新依赖。
+
+每个空值变体启动后核对前台包、TalkBack bound、touch exploration 与键盘隐藏；右划 4 次、左划 4 次，每步等待语音空闲并截图，最后才导出 XML。按手势标记后的本包 AccessibilityFocused 事件统计不同语义节点，剔除启动窗口切换、应用标题和边界提示音，不把绕回同一节点计新站。Java 的只读 `K107_TREE` 日志补充 XML 未提供的 native class、importance mode、screenReaderFocusable 等属性；焦点事件与 native 节点按 class/bounds/ID 对照，不凭类名猜测。
+
+先以宿主 v1 完成 A–J 及 C/J 有值；随后仅给 app 宿主增加 K/L 的公开 Android View 开关，并以宿主 v2 重跑 A 作同 APK 对照。TSX 的 root 是 Box，不是 NshView；K/L 是 NshView 继承的公开 `setFocusableInTouchMode/setFocusable/setImportantForAccessibility`，不是新增 NSH API，也不是默认 AppActivity 的 TSX 配置。固定 NSH Java runtime 与 native library 均未修改；v2 APK 中 `lib/x86_64/libnsh.so` 与原打包 APK 字节相同。
+
+### 空值对照结果
+
+下表左右数为两向各自不同停靠数。`E` 为内部 EditText，朗读 `合成输入. Edit box`；其后编辑提示为 `Double-tap to edit text. Double-tap and hold to long press`。`N/R/P` 名称站均朗读 `用户名`，实际属性见下一表。
+
+| 变体 / intent variant | 唯一改动 | 右 / 左 | 名称站与各站朗读 |
+| --- | --- | --- | --- |
+| A `original` / `original-v2` | label=用户名，placeholder=合成输入 | 2 / 2 | N：用户名；E：合成输入. Edit box；v1/v2 相同 |
+| B `no-label` | 移除 label | 1 / 1 | 无名称站，仅 E；用户名丢失，不能作为修复 |
+| C `hint-label` | 无 label，placeholder=用户名 | 1 / 1 | 同一 E：用户名. Edit box |
+| D `external-text` | 无 label，外部 Text=用户名 | 2 / 2 | N：用户名；E：合成输入. Edit box；不是 Text 自己停靠 |
+| E `bounded` | 父容器固定 280×100 dp | 2 / 2 | N 仍全屏：用户名；E：合成输入. Edit box |
+| F `root-no` | TSX 根 accessible=false | 2 / 2 | N：用户名；E：合成输入. Edit box |
+| G `root-yes` | TSX 根 accessible=true | 2 / 2 | R：用户名；E：合成输入. Edit box |
+| H `input-no` | InputBox accessible=false | 1 / 1 | 仅 E：合成输入. Edit box；名称仍在原始 wrapper 属性但被排除，不是合格修复 |
+| I `input-yes` | InputBox accessible=true | 2 / 2 | P：用户名；E：合成输入. Edit box |
+| J `native` | 同宿主 nativeComponent 内 EditText+hint=用户名 | 1 / 1 | 原生 EditText：用户名. Edit box |
+| K `host-no-focus` | NshView 的 focusableInTouchMode/focusable=false | 2 / 2 | P：用户名；E：Editing. 合成输入. Edit box；首次自动打开 IME，隐藏后才遍历 |
+| L `host-no-a11y` | NshView importantForAccessibility=NO | 2 / 2 | P：用户名；E：合成输入. Edit box |
+
+### 名称来源与节点属性
+
+坐标均为原始屏幕 px。`I` 是 `AccessibilityNodeInfo.isImportantForAccessibility()`；`mode` 是原生 View 的 AUTO=0、YES=1、NO=2；`S/F` 分别是 screenReaderFocusable / focusable。`null` 表示无值，并非朗读文字。hint 在空值时由 EditText 的无障碍 text 暴露，不能当作实际已输入内容。
+
+| 名称节点代码 / 适用变体 | native class → 无障碍 class / ID | bounds | contentDescription / text | I / mode / S / F |
+| --- | --- | --- | --- | --- |
+| N / A、D、E、F | NshView → android.widget.FrameLayout / 无 ID | [0,0][1080,2400] | null / null，朗读来自后代 | true / 0 / false / true |
+| R / G | Box → android.view.ViewGroup / fixture-root | [0,0][1080,2400] | null / null，朗读来自后代 | true / 1 / true / false |
+| P / I | InputBox → android.widget.FrameLayout / talkback-input | [84,210][996,357] | 用户名 / null | true / 1 / true / false |
+| P / K、L | 同上 | [84,210][996,357] | 用户名 / null | true / 1 / false / false |
+| E / C | InputBox$1 → android.widget.EditText / 无 ID | [116,242][965,326] | null / 用户名 | true / 1 / false / true |
+| 原生编辑站 / J | android.widget.EditText → 同名 / 无 ID | [84,210][996,357] | null / 用户名 | true / 1 / false / true |
+
+B/H 没有名称站，编辑节点同普通 E，text 为 `合成输入`。A/D/E/F 的 wrapper label 仍是重要的普通节点（I=true/mode=1/S=false/F=false），但不是该配置的焦点事件源。D 的 TextBox `external-name` 范围 `[84,210][996,253]`、text=用户名、description=null、I=true/mode=0/S=false/F=false；其编辑站为 `[116,285][965,369]`。E 的 bounded-parent 范围 `[84,210][819,473]`，InputBox `[84,210][819,357]`，编辑站 `[116,242][788,326]`；均显著小于名称站。
+
+F 的 TSX 根 I=false/mode=2，G 的 TSX 根 S=true；两者都不改变实际 NshView 的 F=true。H 的 InputBox 是 I=false/mode=2/S=false/F=false，虽仍有 description=用户名，编辑站不再读它。K 的实际 NshView 为 I=false/mode=0/S=false/F=false；L 为 I=false/mode=2/S=false/F=true。两者的包装层仍有名称且仍与 EditText 分离，故名称改在 P 停靠。
+
+### 有值补充与证据质量
+
+C/J 分别通过硬件触摸探索、框外双击打开 IME、原生 ASCII 输入 `synthetic-user`，隐藏键盘后右划 2 次、左划 2 次：均 **1 / 1** 站，朗读 `Editing. synthetic-user. Edit box. 用户名`，附长按/动作提示。XML 的真实 text=synthetic-user；不是将 placeholder 当值。这只支持“以名称作为 hint”的窄绕过，不代表独立 label+placeholder 同时保留。其余变体本轮只做空值隔离，原默认 AppActivity 有值证据仍独立见第 6 节。
+
+15 组记录（12 个空值配置，其中 A 两版宿主复核，再加 2 组有值）中，手势标记后共 121 条 SpeechController utterance，均在完整日志中有同 ID 的 `Speak call ... returned 0` 与 `Received callback ... returned true`；不是仅凭 AudioTrack 或提示音。原录屏同时保留，但本轮 guest 有 `pcm_writei failed ... I/O error`，音轨电平低；检查已有 PulseAudio socket、服务与 sink 可用，未确定 guest 音频错误原因，不以这些音轨证明听感/中文发音质量，实际文本证据以 TTS 日志为准。
+
+首轮曾误把 TalkBack 日志级别写成 int，触发 `ClassCastException: java.lang.Integer cannot be cast to java.lang.String`；无效片段保存在 `invalid-pref/`，不计结果。改为原生要求的 string 后确认 bound/touch exploration 才采集上述记录。结束恢复原偏好、默认日志级别和非 root adbd，再确认 spoken service bound、touchExplorationEnabled=true；恢复快照单独保存。
+
+### 判断、修复边界与 app 侧绕过
+
+1. **默认名称站确定为 NshView 聚合，而非 InputBox 本身停靠。** A 的焦点事件来源和只读节点快照对应 NshView；去 label 的 B 消除名称站，D 在没有 InputBox label 时以外部 Text 再现祖先聚合，E 缩小包装层后名称仍全屏。故不是靠同类名或源码推测。
+2. **根聚合不是唯一待修问题。** 固定源码 `A11y.java:67–78` 在有 label 时标重要、设 description，并于 :77 执行 `setScreenReaderFocusable(accessible == 1)`；默认 wrapper S=false，NshView 在 :208–209 默认 F=true。G/I 实测分别把语义站迁到明确的 root/wrapper；K/L 实际关闭 NshView 的焦点或重要性仍有两个停靠，只是名称落回 wrapper，反证“去掉根可聚焦即可修复”。K 还有初始 IME 副作用。
+3. **优先修复边界是 InputBox 原生无障碍所有权及 Mounter/A11y 路由。** 让名称、值/hint、角色、编辑/选择动作、masked 状态由同一原生可编辑语义节点承载，装饰 wrapper 不另持有独立可朗读名称；同时回归 NshView 的键盘 fallback/祖先聚合，不盲删它的焦点。J 证明同宿主原生 EditText+hint 可单停靠，但并未实现或验证 NSH label 转发修复；最终实现与跨平台兼容仍待审查。
+4. **公开 TSX 属性没有本轮已验的无损完整绕过。** 无 label 或 input accessible=false 丢名称；外部 Text、固定尺寸、root accessible=false/true、input accessible=true 都不解双停靠。C 的 placeholder=名称在空/有值保留名称与编辑站，可作合成实验的降级方案，但占用 placeholder，不满足独立 label/hint、动态名称或 masked 全套契约。J 需要自有 Android embedding host 注册组件，不是默认打包宿主中的纯 TSX 即插即用修复。K/L 即便允许宿主配置也不是修复。
+
+没有修改 NSH、未提交 issue、未运行 Android 自动测试；masked、中文组字、Tab、动态名称、真机/其他平台、修复后回归与独立安全复核仍未验。K107 TODO、K091 DOING，生产 writer/真实数据/发行门禁不变。
+
+### 归档与完整性
+
+原始证据在执行机 `~/k090-logs/k107-isolation/`，全部仓库外保存：每个 variant 的 `-logcat.txt`、`.xml`、`.webm`、`-initial.png`、`-00-right.png` 至 `-07-left.png`；有值补充使用 `hint-label-filled` / `native-filled` 前缀、四步截图。`*-speech-focus.json` 与 `summary.json` 含逐事件朗读/焦点及完整节点属性；`matrix-0.png`、`matrix-1.png`、`matrix-root-filled.png` 是已目视复核的概览。`capture_isolation.py`、`filled.py`、`summarize.py`、`prior-capture.py` 保留实际手势、等待及提取方法，后者是第 6 节采集 helper 的快照。
+
+| 文件 / 内容 | SHA-256 |
+| --- | --- |
+| `SHA256SUMS`（204 项有效证据/驱动/元数据的相对路径清单，不含偏好和无效采集） | `9f84f8c2d2c6476cea542ca269940ba8e11f3aff091a81fe25bdcc15400c4dda` |
+| `summary.json`（15 组逐事件摘要） | `5bcb13b0f3012c35292da80a34f4b13f8583e4be9cd3f3a918521514bd72304f` |
+| `host/isolation.apk`（A–J/CJ 有值） | `1588ef87f12ee50198c92bf7352f130068688fd208252c435c972ad003082624` |
+| `host-v2/isolation.apk`（增加公开宿主根开关，复核 A/K/L） | `a9dc7d07ecb9524973c87727862a1a0b80b2c99250583dcde64dd9908e12312f` |
+| 固定 NSH runtime `classes.jar` | `f7ae32f715633a35f5fdec83bf3b9e485ba0f45259fa58ee49b44dde1475e268` |
+| 原包与宿主包相同的 `lib/x86_64/libnsh.so` | `f4ed9411b723ba53cd2b3f6dc3c62ad598e42ca2f7e93a5330addee30ed9532f` |

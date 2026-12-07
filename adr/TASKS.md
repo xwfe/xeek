@@ -28,7 +28,7 @@
 | [K092](evidence/K092.md) | TODO | Linux-headless 撤权/屏障/私有 MemoryClipboard 与 TSX trace 负控制；[Android](evidence/K092_ANDROID.md) 35 模拟器 debug 包；[Windows](evidence/K092_WINDOWS.md) Server 2022 cloud-hypervisor 虚拟机未签名宿主；[Apple](evidence/K092_APPLE.md) macOS 26.6.2 虚拟机及 iPhone 17 / iOS 26.5 模拟器 ad hoc 包。默认/实验宿主对照，Windows/Apple 原生事件直调 Rust 最小撤权通路已测 | K091 前置未完成，保持 TODO；BLOCKED 项与解除条件见下表。masked TSX 原始 trace 明文、macOS 调度中心不撤权等失败项不变；直调只拒绝旧授权，不等于清除 UI/解密内存。Android 仍经 JS，安全输入/IME/读屏/快解锁/系统剪贴板、真机与发行验收未齐，不能标 DONE |
 | [K093](evidence/K093.md) | DOING | NSH Web Worker bridge 与可复现资源组装；Linux Chrome 156 headless 三样本分页/搜索/单字段编辑/下载、真实 receipt、oracle 5/5；错误口令/立即取消/旧句柄拒绝、Worker 归零与 CSP 事件 0；favicon 404 已定位并保留 | K070/K071 前置未 DONE，验收未齐不能标 DONE；Firefox/Safari/移动 Web、读屏/IME/视觉、多标签、Worker trap 后重启、在途请求中途锁库未验证；Web 屏障 UNSUPPORTED_WEB，Worker 不是秘密隔离边界，下载副本不批准生产 writer |
 | [K106](evidence/PR14_REVIEW.md#b3apple-跨进程整库覆盖风险升级未修复) | TODO | Apple App Group 共享库跨进程整库覆盖风险已登记，尚未实施单写者或协调提交 | 依赖 K009，并须先完成 macOS 双进程双向交错验证；生产写入门禁仍关闭，本任务不阻塞当前合并 |
-| [K107](evidence/K107_ANDROID_TALKBACK.md) | TODO | 单输入框最小复现已独立实跑；名称站为全屏祖先而非已证明直接停靠 InputBox 容器，与内部 EditText 分离；截图、树、实际语音和英文 issue 草稿齐备，草稿未提交 | 依赖 NSH InputBox/祖先无障碍语义映射修复及实测；尚未修复，K091 继续保持 DOING，不以复现解除验收或生产门禁 |
+| [K107](evidence/K107_ANDROID_TALKBACK.md) | TODO | 单输入框最小复现已独立实跑；默认名称站为全屏祖先，与内部 EditText 分离；变体可迁至包装层但仍未修复；截图、树、实际语音和英文 issue 草稿齐备，草稿未提交 | 依赖 NSH InputBox/祖先无障碍语义映射修复及实测；尚未修复，K091 继续保持 DOING，不以复现解除验收或生产门禁 |
 
 表中 P0/P1/P2 为紧急度，S/M/L 为相对规模，均不是阶段编号或人日承诺。K068–K089 是个人资料/Web 增量，细化见 [专项计划](PERSONAL_VAULT_PLAN.md)；K090–K096 是 [ADR-0008](0008-nsh-unified-clients.md) 的 NSH 迁移与桌面交付任务，状态以上表为准。
 
@@ -251,7 +251,7 @@ iOS与Android同期设计；[M01–M24专项子任务](MOBILE_SYNC_TASKS.md)从�
 
 | 编号 | 优先/角色/规模 | 依赖 | 具体工作与交付物 | 验收 |
 | --- | --- | --- | --- | --- |
-| K107 | P0/UI+原生+质量/M | NSH InputBox/祖先无障碍语义映射 | 单输入框最小复现已跑过，名称站是全屏祖先，未证明 InputBox 容器直接停靠；[证据与上游 issue 草稿](evidence/K107_ANDROID_TALKBACK.md)。通过变体隔离祖先聚合与包装层语义，明确名称、角色和编辑动作的原生归属，修复后单独提交和复测 | TODO；空值/有值、masked、中文组字、左右划、Tab、读取/编辑和名称更新逐项核对；同一逻辑编辑框不重复停靠，不删名称或隐藏编辑能力规避；K091 继续保持 DOING，不能仅凭任务登记或树有名称验收 |
+| K107 | P0/UI+原生+质量/M | NSH InputBox/祖先无障碍语义映射 | 单输入框最小复现已跑过，默认名称站是全屏祖先而非 InputBox 容器，变体可迁至包装层且仍双停靠；[证据与上游 issue 草稿](evidence/K107_ANDROID_TALKBACK.md)。变体已隔离祖先聚合与包装层语义，待实现名称、角色和编辑动作的单一原生归属，修复后单独提交和复测 | TODO；空值/有值、masked、中文组字、左右划、Tab、读取/编辑和名称更新逐项核对；同一逻辑编辑框不重复停靠，不删名称或隐藏编辑能力规避；K091 继续保持 DOING，不能仅凭任务登记或树有名称验收 |
 
 ## 任务领取与证据模板
 

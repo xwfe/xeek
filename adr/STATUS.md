@@ -1,5 +1,11 @@
 # 项目状态
 
+## 2026-12-07：K107 名称站隔离对照
+
+固定 NSH 与同一 keex35 完成 12 个空值配置、宿主扩展后默认配置复核及 2 组有值补充，见 [K107 第 7 节](evidence/K107_ANDROID_TALKBACK.md#7-2026-12-07名称站隔离变体)。默认名称站确定为 NshView 聚合包装层 label；外部 Text 也被聚合，缩小父容器无效。root/input accessible=true 分别把名称站移到 TSX 根/包装层，仍双停靠；仅在 app embedding host 上通过继承的公开 Android View API 关闭实际 NshView 的焦点或重要性，名称仍回落到包装层，不能靠删根焦点解决，前者还初始打开 IME。优先修复边界为 InputBox 原生语义所有权及 Mounter/A11y 路由，兼顾根键盘 fallback，未改 NSH。
+
+无 label 或 accessible=false 的单站结果丢名称，不算修复；名称改 placeholder、同宿主原生 EditText+hint 均在空/有值单站，仍不能抵扣独立 label/hint、动态名称和 masked 等验收。保存每变体树、节点重要性/焦点属性、截图、录屏及 121 条有成功调用/回调的手势后实际语音文本；原音轨低电平且 guest 有音频 I/O 警告，不作听感质量验收。恢复 TalkBack 原偏好、默认日志与非 root adbd，spoken service/touch exploration 已复核。TASKS 与测试索引同步，issue 草稿未提交；K107 TODO、K091 DOING，writer/真实库写入/发行门禁不变。
+
 ## 2026-12-07：K107 单输入框独立复现
 
 固定 NSH `2f51d861`、API 35 的 `keex35` 上独立打包单输入框，空值/有值均出现名称与编辑分离的两个 TalkBack 停靠，原生输入及清空可用。实际名称站是全屏 FrameLayout 祖先，不是日志已证明直接停靠 InputBox 包装层；已据此修正未提交的 issue 草稿和修复边界。截图、树、实际 SpeechController/TTS 回调及音轨摘要见 [K107 第 6 节](evidence/K107_ANDROID_TALKBACK.md#6-2026-12-07独立最小示例实测)。未改 NSH 或其固定版本、未提上游 issue；仅模拟器调试包复现，未修复，K107 TODO、K091 DOING，生产写入门禁不变。
