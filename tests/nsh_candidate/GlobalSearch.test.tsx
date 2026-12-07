@@ -1,4 +1,5 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openApp as open } from "./open";
 
 async function login(security = false, desktop = false) {
   const app = await open(security ? "./SecurityApp.tsx" : "./App.tsx", desktop ? { platform: "linux", width: 390, height: 844 } : {});

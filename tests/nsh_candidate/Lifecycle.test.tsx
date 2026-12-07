@@ -3,9 +3,13 @@ import { expect, open, test } from "nsh/test";
 // 设备目标不接受视口尺寸，退回设备全屏。
 function openSecurity() {
   return open("./SecurityApp.tsx", { width: 1024, height: 4000 }).catch(error => {
-    if ((error as { code?: string }).code !== "ERR_NSH_TEST_UNSUPPORTED") throw error;
+    if (!unsupported(error)) throw error;
     return open("./SecurityApp.tsx");
   });
+}
+
+function unsupported(error: unknown) {
+  return (error as { code?: string }).code === "ERR_NSH_TEST_UNSUPPORTED";
 }
 
 async function unlocked() {
@@ -21,8 +25,13 @@ test("非活动后台唤醒均撤销 Rust 权限且恢复不复活", async () =>
     const app = await unlocked();
     await app.press("id:read");
     await app.waitFor("text:单字段已读取");
-    if (event === "wake") await app.wake();
-    else await app.setLifecycle(event as "inactive" | "background");
+    if (event === "wake") {
+      try { await app.wake(); }
+      catch (error) { if (unsupported(error)) return; throw error; }
+    } else {
+      try { await app.setLifecycle(event as "inactive" | "background"); }
+      catch (error) { if (unsupported(error)) return; throw error; }
+    }
     await app.waitFor("text:已锁库");
     expect(app.value("id:field")).toBe("");
     await app.setLifecycle("active");

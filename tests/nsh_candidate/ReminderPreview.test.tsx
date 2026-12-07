@@ -1,4 +1,5 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openApp as open, openSized } from "./open";
 
 test("金融提醒只展示合成示例，通知文案可展开收起", async () => {
   const app = await open("./App.tsx", { width: 1280, height: 900 });
@@ -17,7 +18,8 @@ test("金融提醒只展示合成示例，通知文案可展开收起", async ()
 });
 
 test("设置提醒中心键盘打开、预览和返回入口", async () => {
-  const app = await open("./App.tsx", { platform: "linux", width: 1280, height: 900 });
+  const app = await openSized("./App.tsx", { platform: "linux", width: 1280, height: 900 });
+  if (!app) return;
   await app.press("id:tab-4");
   await app.press("id:reminder-center-open");
   expect(app.shows("id:reminder-center")).toBe(true);
@@ -33,7 +35,8 @@ test("设置提醒中心键盘打开、预览和返回入口", async () => {
 
 for (const width of [390, 900, 1280]) {
   test(`提醒示例不跨导航保存 ${width}`, async () => {
-    const app = await open("./App.tsx", { width, height: 900 });
+    const app = await openSized("./App.tsx", { width, height: 900 });
+    if (!app) return;
     await app.press("id:tab-3");
     expect(app.shows("id:reminder-card")).toBe(true);
     await app.press("id:tab-4");

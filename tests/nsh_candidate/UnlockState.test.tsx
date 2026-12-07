@@ -1,4 +1,5 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openApp as open } from "./open";
 
 test("已解锁后错误主密码撤销搜索状态，再解锁可恢复", async () => {
   const app = await open("./App.tsx");

@@ -94,8 +94,9 @@ export PATH=/opt/homebrew/opt/rustup/bin:$PATH RUSTUP_TOOLCHAIN=stable-aarch64-a
 export CARGO_TARGET_DIR="$HOME/nsh-k090/target"
 NSH="$HOME/nsh-k090/target/debug/nsh"   # 在 $HOME/nsh-k090 内 cargo build --locked -p nsh-cli；须为 nsh 0.6.1 (2f51d86)
 
-# macOS AppKit 开发宿主跑 6 项 TSX 用例，再核对副本
-"$NSH" test "$PWD/tests/nsh_candidate" --target macos
+# macOS AppKit 开发宿主跑 TSX 用例，再核对副本；--foreground 让窗口 active，
+# 否则 K092 生命周期会按后台窗口锁库，解锁用例全部超时。
+"$NSH" test "$PWD/tests/nsh_candidate" --target macos --foreground
 python3.12 -B tests/nsh_candidate/oracle_check.py -v
 
 # iOS 模拟器开发宿主（先启动一个模拟器）
@@ -113,7 +114,7 @@ open "$HOME/k091-apple-out/macos/keex 合成实验.app"
 
 - 在 `$HOME/nsh-k090` 内运行任何 `rustup`/`cargo` 前先设置 `RUSTUP_TOOLCHAIN`。上游 `rust-toolchain.toml` 是滚动 `stable` 加 iOS/Android 目标，不设置会让 rustup 自动升级全局 stable 并安装这些目标；iOS 构建确实需要 `aarch64-apple-ios-sim`，安装前应先得到确认。
 - iOS 首次构建会在 `$HOME/nsh-k090/target` 新增大量产物；本次曾因磁盘写满报 `No space left on device`，清理该目录的中间产物后通过。
-- `--target ios` 不接受 `open` 的 `width`/`height`；`Vault.test.tsx`、`Scale.test.tsx` 仅在错误码为 `ERR_NSH_TEST_UNSUPPORTED` 时退回设备全屏。
+- `--target ios` 不接受 `open` 的 `width`/`height`/`platform`；`open.ts` 的 `openApp` 退回设备全屏，`openSized` 只在目标支持时运行布局/平台用例。K092 生命周期注入 `setLifecycle`/`wake` 仅 headless，原生目标跳过该注入用例，宿主撤权事件仍由原生通知覆盖。
 - 搜索框与字段编辑框关闭了 `autoCapitalize`/`autoCorrect`：iOS 默认会把 `synthetic-nsh-edit` 改写成别的词，oracle 会以 `edit missing` 失败。
 - 口令见 `tests/fixtures/kdbx` 的 manifest（公开合成值）：基础 `keex-synthetic-V41-VAULT`，规模样本 `keex-synthetic-M41-SCALE-<1000|10000>-SMALL`。人工流程每做完一个样本的“保存新副本”都会更新对应 receipt，三份都保存后再跑 oracle；重跑前删除 `rust/target/outputs`。
 - 模拟器与 Mac 共用文件系统，所以模拟器里的“另存新副本”直接写进本仓库的 `rust/target/outputs`。真机没有这个路径，不能据此认为真机可保存。
