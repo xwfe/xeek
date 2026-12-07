@@ -416,3 +416,43 @@ adb -s emulator-5554 shell dumpsys activity service com.android.systemui/.System
 结束后 `wm size/density reset`，恢复原字号与 TalkBack 服务/启用值，确认 1080×2400 / 420dpi、font_scale=1.0、TalkBack bound、touch exploration、非 root adbd，候选已锁、底栏恢复，见 `restored-phone.png` 与 `restoration.log`。未改其他 TalkBack 偏好。磁盘先查约 6.7G，累计证据一度约 3.5G，压缩后约 641M、磁盘余约 6.0G；未删缓存、两个既有软链接或固定 debug/nsh。
 
 本轮是关闭读屏后的 ADB 键事件切片，不是 TalkBack+键盘联合验收；K107 双停靠保持原登记，不能由此判已修。未验实体键盘、中文组字/大字体/读屏联合、1k/10k、其他端、真机、另存/oracle、发行包或独立复核。K091 DOING、K107 TODO，生产 writer、真实库写入与发行门禁保持关闭。
+
+## 15. 中文 IME 与 TalkBack 联合输入切片（2026-12-07）
+
+### 环境与方法
+
+同一 keex35 / API 35，沿用 §14 的候选 APK，重新核对 SHA-256 仍为 `925c755c4267640c30212ff81fb27bf86aeed350377f82e679fdc1f7021a707d`。使用已预装、已启用的 Gboard 简体拼音子类型 `617035939`，以 LANGUAGE_SWITCH 从原英文子类型 `1594443099` 切换；未安装输入法或工具链、重建 APK、新建 AVD，未改 UI 或固定 NSH。全程只用 L0 合成库与合成文本。
+
+TalkBack 开启并绑定时，在首条用户名框触摸探索软键盘、抬起输入字母，候选同样触摸探索后抬起即提交。中文没有通过 `adb input text` 注入；公开合成主密码用 ASCII 注入，清空/重定位有 Ctrl+A、DEL、Tab 辅助。每个字母保存截图和 logcat，组字阶段中间不插导树；阶段边界导出 UIAutomator 树、输入法状态与日志。导树会暂时停启 TalkBack，恢复绑定后继续，因此不是纯读屏不中断的全流程。
+
+### 输入、编辑与撤权结果
+
+| 阶段 | 实际结果 / 证据前缀 |
+| --- | --- |
+| 拼音组字 | 修正首次坐标误触后，逐键 hecheng，字段预编辑为带下划线的 `he cheng`，候选“合成”；`correct-pinyin-*` / `correct-composing-hecheng` |
+| 选词提交 | 选“合成”后字段为汉字“合成”，不再是预编辑拼音；`candidate-hecheng-focused` / `committed-hecheng` |
+| 删除 | 一次软键盘删除后，实际整个“合成”清空并恢复 hint，**不是仅删除一个字通过**；`deleted-one` |
+| 插入 | 从空字段逐键 hefa，预编辑 `he fa`，选“合法”后字段为“合法”；`insert-pinyin-*` / `composing-hefa` / `inserted-final` |
+| 修改与读回 | 激活“修改”显示单字段已修改，清空 UI 到 hint，再激活“读取”精确返回“合法”；`modified` / `cleared-after-save` / `reread-result` |
+| 普通锁库 | 授权已锁库、摘要消失、用户名恢复 hint；`locked` |
+| 旧授权拒绝 | 另行重解锁后激活现有“锁库后旧句柄”探针，显示“旧句柄已拒绝”，摘要/字段清除；`reunlocked` / `revoked`。该状态只匹配 `STALE_SESSION`，见 [VaultPanel](../../tests/nsh_candidate/VaultPanel.tsx) |
+
+本次覆盖组字、选词、整段删除后插入、字段读回与撤权；不宣称精确单字删除、中间位置插入、连续编辑流或整体 IME 验收通过。**K107 双停靠单列保留**：沿用 §11 复杂页 `field` 包装层名称站与内部 EditText 分离的已知观察，本轮没有重新统计停靠数，也未修复语义归属。
+
+### 实际朗读、焦点与采集限制
+
+`flow-final-logcat.txt.gz` 保留 SpeechController、TTS 调用/回调及无障碍焦点源；`speech-focus.json` 提取逐阶段朗读与 54 条 accessibility-focus 源记录，`summary.json` 另列 XML 的原生 `focused` 节点，不混淆两种焦点。组字中实际提示包括“合成.合作的何.成才的成”、hefa 输入到 hef 时的“合肥.合作的何.肥胖的肥”，选词提示为“合成”和“合法.合作的何.法律的法”。以上按日志原文记录，不修正其中汉字解释，不冒充中文听感质量。
+
+四个组字/选词标记区间都有 `Speak call ... returned 0`；hecheng 组字候选提示有成功完成回调，但“合肥”提示紧接下一键 a 后回调 false，两次选词提示也未录得成功完成，不计完整播完。导树后的应用名、Editing 等重绑播报不补算选词完成，更不把 TalkBack on/off 当成组字朗读通过。录得部分真实朗读不等于全部提示完整、准确或听感合格。
+
+失败与续测均保留：首轮缺少详细焦点日志，重启 TalkBack 进程加载临时日志偏好后继续；最初 c 坐标误触 x 的 `he xheng` 不算正确 hecheng 证据；驱动假定删除单字的断言失败后，从实际空字段继续插入；批量反向 Tab 未命中主密码后，按实际焦点重定位，再用触摸探索/激活完成重解锁与旧句柄探针。不把这些分段续测包装为一次顺畅连续通过；详情见外部 `NOTES.md` 及各 `*.log`。
+
+### 证据与恢复
+
+证据在 `~/k090-logs/k091-ime-talkback/`，含原始设置/输入法列表、原 TalkBack 偏好、驱动与恢复脚本、每阶段 PNG/XML/输入法转储、无损 gzip 的 logcat、`environment.json`、`speech-focus.json`、`summary.json`。`SHA256SUMS` 覆盖 186 个文件，自身 SHA-256 为 `69b2aeba8e5a7442cbad78efd8b8ff4a07aca3f4bbeaad0a795cd0058bebbff9`。
+
+已目视复核 `correct-composing-hecheng.png`、`committed-hecheng.png`、`deleted-one.png`、`composing-hefa.png`、`reread-result.png`、`locked.png`、`revoked.png`、`restored-phone.png`：预编辑、候选、删除到空、合成汉字读回和锁库状态与记录一致，没有真实资料。
+
+原 TalkBack XML 已写回并按字节核对；原默认输入法、选中子类型、完整启用子类型列表、辅助功能服务/启用值、字号均恢复，确认原 1080×2400 / 420dpi、font_scale=1.0、服务绑定/触摸探索及非 root adbd。恢复驱动的导入冲突、启用子类型顺序变化检查与重复 shell 转义错误均留有失败记录，最后按原字符串恢复并逐项断言通过，见 `restore-finalize-v2.log` / `restoration.log`。本轮尺寸密度未改；未删缓存、两个既有软链接或固定 debug/nsh。
+
+未验其他字段/masked、多输入法、精确逐字编辑、纯读屏连续流程、中文语音质量、1k/10k 或大字体/多窗口组合、其他端、真机、另存/oracle、发行包与独立复核。K091 保持 DOING、K107 TODO；生产 writer、真实库写入和发行门禁不变。
