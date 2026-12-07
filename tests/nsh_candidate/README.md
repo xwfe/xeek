@@ -114,7 +114,7 @@ open "$HOME/k091-apple-out/macos/keex 合成实验.app"
 
 - 在 `$HOME/nsh-k090` 内运行任何 `rustup`/`cargo` 前先设置 `RUSTUP_TOOLCHAIN`。上游 `rust-toolchain.toml` 是滚动 `stable` 加 iOS/Android 目标，不设置会让 rustup 自动升级全局 stable 并安装这些目标；iOS 构建确实需要 `aarch64-apple-ios-sim`，安装前应先得到确认。
 - iOS 首次构建会在 `$HOME/nsh-k090/target` 新增大量产物；本次曾因磁盘写满报 `No space left on device`，清理该目录的中间产物后通过。
-- `--target ios` 不接受 `open` 的 `width`/`height`/`platform`；`open.ts` 的 `openApp` 退回设备全屏，`openSized` 只在目标支持时运行布局/平台用例。K092 生命周期注入 `setLifecycle`/`wake` 仅 headless，原生目标跳过该注入用例，宿主撤权事件仍由原生通知覆盖。
+- `--target ios` 不接受 `open` 的 `width`/`height`/`platform`；`open.ts` 的 `openApp` 退回设备全屏并记 `NSH_FALLBACK`，`openSized` 在目标支持时运行布局/平台用例，否则记 `NSH_SKIP` 并 return。K092 生命周期注入 `setLifecycle`/`wake` 仅 headless，原生目标复用同一 `unsupported()` 并记 `NSH_SKIP`；宿主撤权事件仍由原生通知覆盖。这些标记只用于核对实跑/跳过计数，运行器仍把提前 return 计为 passed，证据按标记折算。
 - 搜索框与字段编辑框关闭了 `autoCapitalize`/`autoCorrect`：iOS 默认会把 `synthetic-nsh-edit` 改写成别的词，oracle 会以 `edit missing` 失败。
 - 口令见 `tests/fixtures/kdbx` 的 manifest（公开合成值）：基础 `keex-synthetic-V41-VAULT`，规模样本 `keex-synthetic-M41-SCALE-<1000|10000>-SMALL`。人工流程每做完一个样本的“保存新副本”都会更新对应 receipt，三份都保存后再跑 oracle；重跑前删除 `rust/target/outputs`。
 - 模拟器与 Mac 共用文件系统，所以模拟器里的“另存新副本”直接写进本仓库的 `rust/target/outputs`。真机没有这个路径，不能据此认为真机可保存。

@@ -240,3 +240,22 @@ python3.12 -B tests/nsh_candidate/oracle_check.py -v
 ## 8. 证据文件
 
 日志在 `$HOME/k091-apple-logs`（仓库外，未入库），编号与上表一致。截图在 `$HOME/k091-apple-shots`，共 48 张（macOS 27 张、iOS 21 张），随 PR 描述与会话附件提供，不入库；全部只含公开合成数据。macOS 截图是整屏 1600×1200，iOS 截图是模拟器帧缓冲 1206×2622。
+
+## 9. 2026-12-07 复核：实跑/跳过计数与剩余失败
+
+复核要求区分运行器 `passed` 与提前 return。`openSized`/`Lifecycle` 原生不支持分支现在输出 `NSH_SKIP <reason>`，视口回退输出 `NSH_FALLBACK <reason>`；macOS/iOS 计数按日志标记核对，不放宽断言。
+
+命令与结果（`RUSTUP_TOOLCHAIN=1.100.0-aarch64-apple-darwin`，`CARGO_TARGET_DIR=$HOME/nsh-k090/target`）：
+
+- `nsh test tests/nsh_candidate --target macos --foreground`：退出 0，`48 tests: 48 passed, 0 failed (4m 40s)`；标记 `NSH_SKIP=1`（`lifecycle inactive`）、`NSH_FALLBACK=0`。折算：47 条实跑通过 + 1 条提前跳过。
+- `nsh test tests/nsh_candidate --target ios`：退出 1，`error 48 tests: 43 passed, 5 failed (9m 25s)`；标记 `NSH_SKIP=13`（`lifecycle inactive` 1 + `openSized` 12：App 断点 4、ReminderPreview 4、TemplateForm 4）、`NSH_FALLBACK=18`（open 回退事件，发生在继续实跑的用例里，不是跳过数）。折算：30 条实跑通过 + 13 条提前跳过，5 条实跑失败。
+
+iOS 5 条失败（清单与数量一致）：
+
+1. `Detail.test.tsx` 详情在途字段切换和锁库后均丢弃旧回复：30 s 超时，屏幕停在详情屏障/已锁库状态；原因未查。
+2. `Detail.test.tsx` 宽屏切换条目保持列表，详情不保留已读状态：`a simulator's screen keeps its device's size`，模拟器不能改设备尺寸，属设备尺寸限制。
+3. `GlobalSearch.test.tsx` 全局搜索回车提交与键盘打开、Escape 返回：`id:entry-detail` 5 s 未出现，停在全局搜索结果；原因未查，不按移动布局/设备尺寸归类。
+4. `RejectedPage.test.tsx` 超长字节搜索拒绝时列表与编辑目标一起清空，重试恢复：30 s 超时，屏幕 `OPERATION_FAILED`；原因未查，不按移动布局/设备尺寸归类。
+5. `UnlockState.test.tsx` 错误主密码清除已显示密码、字段与列表：找不到 `id:vault-password`，屏幕停在条目详情（`返回列表`/`登录 Login`）；原因未查，不按移动布局/设备尺寸归类。
+
+总数口径：`--target macos/ios` 只跑 TSX 宿主用例，共 48 条；无目标/headless 69 条 = 48 TSX + Rust crate 21 条（`cargo test --manifest-path tests/nsh_candidate/rust/Cargo.toml --lib` 20 项 + `--test host_revoke` 1 项）。差值 21 全部是 Rust crate 测试，不是 Apple 宿主用例。
