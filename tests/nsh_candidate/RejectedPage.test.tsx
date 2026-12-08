@@ -1,5 +1,6 @@
 import { expect, open, test } from "nsh/test";
 
+// iOS 模拟器逐字键入较慢，实测 37.5 s，超过默认 30 s。
 test("超长字节搜索拒绝时列表与编辑目标一起清空，重试恢复", async () => {
   const app = await open("./App.tsx");
   await app.type("id:vault-password", "keex-synthetic-V41-VAULT");
@@ -44,4 +45,4 @@ test("超长字节搜索拒绝时列表与编辑目标一起清空，重试恢�
   await app.press("id:read");
   await app.waitFor("text:单字段已读取");
   expect(app.value("id:field")).toBe("synthetic-accepted-target");
-});
+}, 90_000);

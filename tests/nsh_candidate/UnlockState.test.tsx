@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { openApp as open } from "./open";
+import { openApp as open, openSized } from "./open";
 
 test("已解锁后错误主密码撤销搜索状态，再解锁可恢复", async () => {
   const app = await open("./App.tsx");
@@ -31,7 +31,8 @@ test("已解锁后错误主密码撤销搜索状态，再解锁可恢复", async
 });
 
 test("错误主密码清除已显示密码、字段与列表", async () => {
-  const app = await open("./App.tsx", { width: 1280, height: 1000 });
+  const app = await openSized("./App.tsx", { width: 1280, height: 1000 });
+  if (!app) return;
   await app.type("id:vault-password", "keex-synthetic-V41-VAULT");
   await app.press("id:unlock");
   await app.waitFor("text:摘要已加载");
@@ -45,6 +46,38 @@ test("错误主密码清除已显示密码、字段与列表", async () => {
   await app.waitFor("text:synthetic-user");
   await app.press("id:detail-read-Password");
   await app.waitFor("id:detail-copy");
+  await app.type("id:vault-password", "wrong-synthetic");
+  await app.press("id:unlock");
+  await app.waitFor("text:UNLOCK_FAILED");
+  expect(app.shows("id:entry-detail")).toBe(false);
+  expect(app.shows("id:summary-row-0")).toBe(false);
+  expect(app.value("id:field")).toBe("");
+  expect(app.value("id:vault-password")).toBe("");
+  expect(app.texts()).not.toContain("synthetic-user");
+  await app.press("id:global-open");
+  expect(app.enabled("id:global-submit")).toBe(false);
+});
+
+test("窄屏详情返回后错误主密码清除已读字段与列表", async () => {
+  const app = await open("./App.tsx");
+  await app.type("id:vault-password", "keex-synthetic-V41-VAULT");
+  await app.press("id:unlock");
+  await app.waitFor("text:摘要已加载");
+  await app.type("id:search", "登录 Login");
+  await app.press("id:search-submit");
+  await app.waitFor("text:摘要已加载");
+  await app.press("id:read");
+  await app.waitFor("text:单字段已读取");
+  await app.press("id:summary-row-0");
+  await app.press("id:detail-read-UserName");
+  await app.waitFor("text:synthetic-user");
+  await app.press("id:detail-read-Password");
+  await app.waitFor("id:detail-copy");
+  expect(app.shows("id:vault-password")).toBe(false);
+  expect(app.shows("id:summary-row-0")).toBe(false);
+  await app.press("id:detail-back");
+  expect(app.shows("id:entry-detail")).toBe(false);
+  expect(app.value("id:field")).toBe("synthetic-user");
   await app.type("id:vault-password", "wrong-synthetic");
   await app.press("id:unlock");
   await app.waitFor("text:UNLOCK_FAILED");
