@@ -429,3 +429,33 @@ uiautomator 只能看到相同 testID 重现；另存 `dumpsys activity top` 的
 源码可达链与观察一致：`VaultPanel.tsx` 的搜索/翻页按钮调用 `page()`，其中 `clearDetail()` 将 `detail` 清空；左列 JSX 条件读取 `(!detail() || props.columns)`，宽屏虽保持可见仍依赖 detail。固定 NSH `crates/nsh-js/src/dom.rs` 的 `insert_run` 调动态表达式、`show/reconcile` 替换返回的节点。本轮未记录 JS 动态表达式逐次调用、mount 事件或 Android framework 焦点回退调用栈，因此只确认节点替换及落点，不把完整内部时序、为何选中宿主或 TSX/NSH 修复责任宣称为已插桩确认，也不试修。
 
 证据 `~/k090-logs/k108-wide-focus/`：`probe.py`、`negative.py` 为两包相同驱动，`baseline*.log`/`main*.log`、逐站 PNG/XML/focus JSON/原生层级、APK、构建日志、原配置和恢复记录、`analysis.json` 均保留并纳入 SHA256SUMS。目视核对两包 `*-opened.png` 与 `*-query-after.png` 的双列详情开/关状态，焦点身份以 XML/原生层级为准。测后恢复原安装 APK（SHA-256 与测试前一致），IME/子类型/启用列表、TalkBack 绑定与触摸探索、字号、1080×2400/420dpi、夜间模式及 non-root adbd 复核通过。
+
+### 2026-12-13：columns 优先短路单轮实验，因关闭回焦回归撤回
+
+仅尝试一个变体：普通列表及全局搜索左列的 `(!detail() || props.columns)` 改为 `(props.columns || !detail())`，宽屏先判断 columns，不读取 detail；其余 TSX 与固定 NSH 不改。只构建一个实验 APK，SHA-256 `6ac12d4c0e5fe8d55a722e89bd60d1aa29386361eee4497af47b768b1cd8142e`。**保住按钮的局部目标达成，但宽屏关闭详情回焦回归，不满足无回归要求，已撤掉两处代码及实验专用测试；最终候选目录与 1b43985 一致，仅提交证据，不追加第二轮修法。** K108 仍 DOING，后续留给 NSH 插桩/布局回调时序复核，不据此声称所有 TSX 方案均不可行。
+
+先补两项 headless 键盘行为回归，断言提交后 Tab 仍进结果、翻页后 Enter 可继续激活下一页，不冒充原生实例 hash 查询。修复前 `red.log`：
+
+```text
+✗ tests/nsh_candidate/WideFocus.test.tsx › 宽屏详情换查询后 Tab 仍从搜索按钮进入结果 (1.4s)
+    expected false to be true
+✗ tests/nsh_candidate/WideFocus.test.tsx › 宽屏详情翻页后 Enter 仍激活原下一页按钮 (6.5s)
+    the condition never held in 5000 ms
+error 2 tests: 0 passed, 2 failed (8.3s)
+```
+
+调整后两项均通过，但完整实验目录门禁 `89 tests: 88 passed, 1 failed`；既有 `DetailFocus.test.tsx:27` 的「详情返回按钮键盘激活与来源项恢复 1280 列表」在 Escape 关闭后再次 Enter 无法重开详情，报 `expected false to be true`。未改既有测试来迁就实验；恢复源码后重跑目录为 **87 passed, 0 failed**。首次把多个测试路径传给 CLI 被拒绝（仅接受一个 PATH），改跑目录，原 CLI 报错保留。
+
+原生对照沿用上一轮驱动，新跑留存 main 对照包（三项）及唯一实验包（三项），不是拿历史观察替代本轮六组；另跑两包各两项「详情原本已关闭」反证，共四组。keex35 同为 w1120dp、暗色/原字号、明确停用 TalkBack；同样按 Tab/Enter 换查询 `Login`、同词重搜、下一页，逐站记录 XML、原生实例 hash、焦点和 Escape 后落点。
+
+| 详情打开时操作 | main 对照包 | 唯一实验包 |
+| --- | --- | --- |
+| 换查询提交 / 同词重搜 | 原按钮与左列移出层级，焦点 NshView | 左列 `1d96956`、搜索按钮 `ca65c42` 保留，焦点 search-submit |
+| 下一页 | 原按钮与左列移出层级，焦点 NshView | 同一左列、下一页按钮 `87ca28d` 保留，焦点 next-page |
+| 详情原本关闭的重搜/翻页反证 | 两组保留按钮/左列实例及命名焦点 | 两组保留按钮/左列实例及命名焦点 |
+
+**原生也出现关闭回焦回归**：实验包宽屏从 detail-back 用 Enter 或 Escape 关闭，均落 NshView，再 Enter 仍未重开详情；从 search-submit 按 Escape 则留在搜索按钮，不再回来源行。源码仍通过来源行 `onLayout` 消费 returnFocus，现象与不再重建左列后的回调依赖一致，但本轮未插桩证明每个 layout/焦点调用的具体顺序，不将该解释写成已确认内部根因。
+
+同一个实验 APK 手机档抽查通过：普通列表及全局搜索 Enter 返回、重开、Escape 返回同名来源项，连续两次 Escape 先关详情保留搜索、再关搜索回 global-open。仅作本轮抽查，不抵扣宽屏失败或完整键盘/读屏验收。目视核对 `experiment-query-after.png` 的搜索焦点环、`wide-return-escape-closed.png` 的关闭状态；焦点身份与实例保留以树/层级为准。
+
+证据 `~/k090-logs/k108-wide-tsx/` 保留实验 patch、已撤专用测试副本、红测/实验失败/最终目录门禁、六组及四组反证原始采样、手机往返、APK、原配置、恢复与 SHA256SUMS。因空间仅清理两份旧的可重建测试宿主缓存（`target/debug/build/nsh-app-keex-nsh-slice-test/{d243c08cbb609c32,dbc56f0c1cd04028}`），未删固定 CLI 或两个软链接。测后恢复测试前原 APK 并比对 SHA-256，IME/子类型/启用列表、TalkBack 绑定/触摸探索、字号、手机尺寸/密度与夜间模式均复核通过；未留下实验包。

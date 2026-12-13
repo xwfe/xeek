@@ -258,6 +258,8 @@ iOS与Android同期设计；[M01–M24专项子任务](MOBILE_SYNC_TASKS.md)从�
 
 ## Android 键盘焦点与 Escape 路由
 
+K108 的 columns 优先短路单轮实验已撤回：w1120dp 查询/重搜/翻页可保留原按钮实例及焦点，但宽屏关闭详情后的来源项恢复回归，headless 既有往返用例和原生采样均出现失败。代码及实验专用测试未保留，K108 仍 DOING；后续留给 NSH 插桩/布局回调时序复核，不以局部保焦抵扣关闭回焦失败，见 [证据 §13](evidence/K108_ANDROID_KEYBOARD.md#13-main-整合与跨平台开放项归口)。
+
 K108 同时归口 [K091 Apple §10](evidence/K091_APPLE.md#10-2026-12-07-ios-剩余-4-条失败排查与测试侧修正) 的两项 iOS 键盘开放项：模拟器驱动注入硬件 Tab 写入 UITextField/搜索框（真机/iPad 未验），以及点按全局搜索结果后直接 Escape 的 native/headless 差异。本次恢复直接 Escape 测试并补关闭详情断言，未在 iOS 运行；不能据 headless 通过关闭 iOS 开放项。26/52ms 读屏宿主回跳另归 [K110](#需-nsh-插桩的读屏焦点瞬态)，不随 K108 关闭而丢失。
 
 | ID | 优先级/角色/规模 | 依赖 | 交付物 | 验收 |
