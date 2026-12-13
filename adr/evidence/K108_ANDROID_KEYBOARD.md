@@ -407,3 +407,25 @@ RESTORE=PASS (1080x2400/420dpi reset; original IME/subtype/list, font/night; Tal
 
 - 历史 26/52ms 为手机单次 accessibility focus 宿主回跳，独立登记 [K110 TODO：需 NSH 插桩的读屏焦点瞬态](../TASKS.md#需-nsh-插桩的读屏焦点瞬态)。需跟踪实际焦点/事件/TTS 顺序、补重复采样及宽屏，不以最终稳定或标题播完算无扰动，不随 K108 关闭而丢失；本轮未深挖，固定 NSH 不改。
 - 宽屏详情开着时换查询、同词重搜、翻页，§12 记录最终焦点回空名宿主。**接手先在 628295b 包上复测是否既有行为**，再与当前版本相同步骤、布局、配置对照；审查猜测为左列重建卸载触发按钮，未验证，不写成根因或已证实回归。本轮未安装旧包或新增原生实测，保留原失败和责任未定。
+
+### 2026-12-13：PR #21 合入后的宽屏基线复测
+
+上段保留整合时的待办；本次已完成该对照，**定性为 628295b 已有行为，不是其后 returnFocus 清理或 main 整合新引入**，未修复，K108 仍 DOING。仅记录普通列表的键盘焦点，不扩称全局搜索、TalkBack 或完整矩阵验收。
+
+- 基线直接复用 `~/k090-logs/k108-detail-focus/apk/keex 合成实验.apk`，原 628295b 修复阶段的留存包；SHA-256 `11d119615d1c54c86f84768bedceecc41d7e4cd0849f759d0734306585698967`，与原 SHA256SUMS 一致，未重建基线。
+- 当前包从含 #21 的 `origin/main = 9f149d93780bb1ff01e48538d773140a19b63378` 构建，固定 NSH `2f51d8611677c8a6bbad937b39756e8d0cc45350`，`CARGO_PROFILE_DEV_DEBUG=0`；APK SHA-256 `b45935df6d1cc8336ed2f924f4339dcf1b56b9cbb3c3ee8be177fefa274948ad`。未改 TSX 或固定 NSH。
+- 同一 keex35，1680×2560/240dpi（w1120dp），原暗色/字号，明确清空读屏服务并核对 TalkBack 无绑定；Tab 定位、Enter 激活。两包均解锁基础库，先开首条详情，再在左列输入 `Login` 后提交；重开结果详情后不改查询再次提交；清空查询并重新打开首条详情后按下一页。每次操作前详情均存在、发起按钮确实聚焦，操作后均关闭详情、回宿主，再 Escape 仍在宿主。基础库初始首项标题在两包不同，均按 `summary-row-0` 进入；Login 筛选后的标题同为「登录 Login」，不把初始行顺序视为相同或对排序差异归因。
+
+| 操作前详情打开 | 628295b | 当前 main |
+| --- | --- | --- |
+| 换查询后提交 | search-submit → NshView | search-submit → NshView |
+| 同词重搜 | search-submit → NshView | search-submit → NshView |
+| 下一页 | next-page → NshView | next-page → NshView |
+
+uiautomator 只能看到相同 testID 重现；另存 `dumpsys activity top` 的原生实例 hash，确认不是把新旧同名控件误作同一实例。以换查询为例：基线左列 `f6a03e9 → 5a64450`，原聚焦搜索按钮 `efbdcb8` 从活动层级消失，最终 `.F......` 在原 `NshView{709c41a}`；main 左列 `4431470 → 5960a13`，原按钮 `a6aa31b` 消失，焦点到 `NshView{f322361}`。同词重搜、下一页也均是原左列/按钮移出层级、替换实例后落宿主，详见 `analysis.json` 六组 hash。
+
+**审查猜测的节点级部分已验证**：两包单纯开详情时原来源行及左列实例就消失，左列虽然仍可见但已是新实例；从搜索按钮按 Escape 关闭详情，原搜索按钮也消失，显式关闭路径最终恢复到新实例的同名来源行。反证对照为两包各做「详情本来已关闭」的同词重搜和下一页：四组均保留原左列/按钮实例，焦点仍为 search-submit/next-page。故本轮现象不能简单归因于查询结果更新或翻页本身必然清焦点。
+
+源码可达链与观察一致：`VaultPanel.tsx` 的搜索/翻页按钮调用 `page()`，其中 `clearDetail()` 将 `detail` 清空；左列 JSX 条件读取 `(!detail() || props.columns)`，宽屏虽保持可见仍依赖 detail。固定 NSH `crates/nsh-js/src/dom.rs` 的 `insert_run` 调动态表达式、`show/reconcile` 替换返回的节点。本轮未记录 JS 动态表达式逐次调用、mount 事件或 Android framework 焦点回退调用栈，因此只确认节点替换及落点，不把完整内部时序、为何选中宿主或 TSX/NSH 修复责任宣称为已插桩确认，也不试修。
+
+证据 `~/k090-logs/k108-wide-focus/`：`probe.py`、`negative.py` 为两包相同驱动，`baseline*.log`/`main*.log`、逐站 PNG/XML/focus JSON/原生层级、APK、构建日志、原配置和恢复记录、`analysis.json` 均保留并纳入 SHA256SUMS。目视核对两包 `*-opened.png` 与 `*-query-after.png` 的双列详情开/关状态，焦点身份以 XML/原生层级为准。测后恢复原安装 APK（SHA-256 与测试前一致），IME/子类型/启用列表、TalkBack 绑定与触摸探索、字号、1080×2400/420dpi、夜间模式及 non-root adbd 复核通过。
