@@ -1,5 +1,9 @@
 # 项目状态
 
+## 2026-12-13：归档 K108 iOS/macOS 补测
+
+完整读取 macOS 子会话在 main 9f149d9 的报告，见 [K108 §14](evidence/K108_ANDROID_KEYBOARD.md#14-iosmacos-补测归档main-9f149d9)。目标“点按结果后直接 Escape 分层关闭”在 iOS 两次全目录、单文件及 macOS 均通过，#21 对应 iOS 未验项按模拟器已验收口；不代表真机。headless 87/87；iOS 两轮分别 40/58、49/58；macOS 57/58，GlobalSearch 一条宽屏 NSH_SKIP 仍被计入通过但未执行。iOS 稳定 9 败中，K108 新增 DetailEscape 3 项及 DetailFocus 4 项因 open 的 width/platform 不受目标支持而未执行，列为不可移植开放项；另两项 Detail 在 83ff468 已有。额外偶发 9 败未定因。macOS DetailEscape 首项在 :25 初态焦点“其他”而非“详情外”，未测到 Escape，仍开放。模拟器硬件 Tab 写入搜索框仍可复现，真机/iPad 未验。全部为模拟器或 macOS 本机虚拟机结果，本 Linux 会话只归档、不重跑 Apple、不改代码；K108 DOING，K109/K110 与生产门禁不变。
+
 ## 2026-12-13：K108 宽屏 columns 优先实验撤回
 
 同分支仅做一轮 TSX 短路实验、构建一个 APK。宽屏六组新对照和四组反证表明 columns 优先可保留左列及查询/翻页按钮实例，焦点不退宿主；但既有宽屏列表 Escape 后重开回归失败（实验目录 88/89），原生 Enter/Escape 关闭也回 NshView、不能直接重开来源项。按约定撤掉代码和实验专用测试，最终候选目录与 1b43985 一致、87/87；只保留证据，不追加修法。手机列表/全局搜索往返、Escape 分层及来源项恢复抽查通过，不能抵扣宽屏失败。见 [K108 §13](evidence/K108_ANDROID_KEYBOARD.md#13-main-整合与跨平台开放项归口)，证据 `~/k090-logs/k108-wide-tsx/`；原 APK、IME、TalkBack、字体、尺寸/密度及夜间模式恢复。K108 DOING，后续留给 NSH 插桩/布局回调时序复核，固定 NSH 和生产门禁不变。

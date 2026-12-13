@@ -459,3 +459,47 @@ error 2 tests: 0 passed, 2 failed (8.3s)
 同一个实验 APK 手机档抽查通过：普通列表及全局搜索 Enter 返回、重开、Escape 返回同名来源项，连续两次 Escape 先关详情保留搜索、再关搜索回 global-open。仅作本轮抽查，不抵扣宽屏失败或完整键盘/读屏验收。目视核对 `experiment-query-after.png` 的搜索焦点环、`wide-return-escape-closed.png` 的关闭状态；焦点身份与实例保留以树/层级为准。
 
 证据 `~/k090-logs/k108-wide-tsx/` 保留实验 patch、已撤专用测试副本、红测/实验失败/最终目录门禁、六组及四组反证原始采样、手机往返、APK、原配置、恢复与 SHA256SUMS。因空间仅清理两份旧的可重建测试宿主缓存（`target/debug/build/nsh-app-keex-nsh-slice-test/{d243c08cbb609c32,dbc56f0c1cd04028}`），未删固定 CLI 或两个软链接。测后恢复测试前原 APK 并比对 SHA-256，IME/子类型/启用列表、TalkBack 绑定/触摸探索、字号、手机尺寸/密度与夜间模式均复核通过；未留下实验包。
+
+## 14. iOS/macOS 补测归档（main 9f149d9）
+
+本节完整读取并归档 macOS 子会话报告 `~/k090-logs/k108-ios-escape/macos-session-report.md` 的结论，不是在本 Linux 会话重跑 Apple 测试。原报告附 headless.log、ios-full.log、ios-full2.log、macos-full.log、main-tab.log 五份完整日志的附件地址；本节依据原报告，未独立下载核对附件。**全部为 iOS 模拟器或 macOS 本机虚拟机结果，不代表真机或 iPad 验收。** K108 仍 DOING。
+
+### 环境与命令
+
+源码 main `9f149d9`；iPhone 17 模拟器、iOS 26.5，UDID `EDD9B083-63F1-44E6-9A7B-0A6964CC2561`；Xcode 26.6（17F113）；NSH 0.6.1（固定 `2f51d86`）、rustc 1.100.0；宿主为 macOS 虚拟机。报告记录磁盘曾两次报 `No space left on device`，清理 NSH target 内可重建旧缓存并清空一台闲置模拟器数据后重跑；不据此推定偶发测试失败的原因。
+
+在 `~/repos/xeek` 运行，先设：
+
+```sh
+export RUSTUP_TOOLCHAIN=stable-aarch64-apple-darwin
+export CARGO_TARGET_DIR=$HOME/nsh-k090/target
+export CARGO_INCREMENTAL=0
+~/nsh-k090/target/debug/nsh test "$PWD/tests/nsh_candidate" --target ios --device EDD9B083-63F1-44E6-9A7B-0A6964CC2561
+~/nsh-k090/target/debug/nsh test "$PWD/tests/nsh_candidate/GlobalSearch.test.tsx" --target ios --device EDD9B083-63F1-44E6-9A7B-0A6964CC2561
+~/nsh-k090/target/debug/nsh test "$PWD/tests/nsh_candidate/Detail.test.tsx" --target ios --device EDD9B083-63F1-44E6-9A7B-0A6964CC2561
+~/nsh-k090/target/debug/nsh test "$PWD/tests/nsh_candidate"
+~/nsh-k090/target/debug/nsh test "$PWD/tests/nsh_candidate" --target macos --foreground
+```
+
+### 通过数与目标用例收口
+
+| 运行 | 原报告结果 | 点按结果与 Escape 返回 |
+| --- | --- | --- |
+| headless 全目录 | 87/87 通过 | 通过，7.3s |
+| iOS 全目录第 1 次 | 58 项：40 通过、18 失败 | 通过，11.1s |
+| iOS 全目录第 2 次 | 58 项：49 通过、9 失败 | 通过，9.2s |
+| iOS 单跑 GlobalSearch.test.tsx | 7/7 通过 | 通过 |
+| iOS 单跑 Detail.test.tsx，main 与 #20 合并提交 83ff468 | 两者均 7 项：5 通过、2 失败 | 不属目标用例所在文件 |
+| macOS 全目录 | 58 项：57 通过、1 失败 | 通过，4.3s |
+
+目标用例验证：点按搜索结果后直接按第一次 Escape 仅关详情，搜索框保留且查询仍是“登录 Login”；第二次 Escape 关闭搜索。#21 恢复直接 Escape 后留下的 iOS 未验项据此按**模拟器已验**收口，macOS 本机虚拟机也通过；不据此称 iOS/macOS 全目录通过。GlobalSearch 另一条宽屏用例开头 `NSH_SKIP`（0ms），虽计入通过，实际未执行；报告中的通过数原样保留，不把跳过算覆盖。
+
+### 失败分类与仍开放项
+
+- **iOS 两轮稳定失败 9 项，其中 K108 新增的 7 项实际未执行，登记为 K108 Apple 目标测试不可移植开放项**：DetailEscape 3 项、DetailFocus 4 项均在 open 阶段（0ms）失败，报 `open("./App.tsx"): \`width\` is unsupported on --target ios` 或 `open("./DetailEscapeApp.tsx"): \`platform\` is unsupported on --target ios`。不能写成 Escape/回焦行为已在 iOS 测过或已失败；需后续调整测试夹具/目标参数，本次不改测试代码。
+- 另 2 项 Detail 稳定失败：宽屏切换条目报 `a simulator's screen keeps its device's size`；空标题详情报 `the test did not end in 30 s`，30 秒内只翻到第 24 条。该文件在 main 与 `83ff468` 上单跑均为同样两项失败（5/7），原报告据此判定不是 #21 引入；不归作 K108 新增的上述 7 项。
+- **第 1 轮额外偶发失败 9 项，原因未定**：Detail 5、EditorTarget 1、GlobalSearch 3，第 2 轮及单跑通过。原报告摘录为 `GlobalSearch.test.tsx:38:45 expected false to be true`、`no pressable view matches \`id:detail-read-UserName\``、`\`text:审计 详情屏障已到达\` showing never happened in 5000 ms`。未稳定复现，不推定为本次代码或磁盘问题。
+- **macOS DetailEscape 首项仍开放**：「详情 Escape 在焦点位于详情外时仍关闭详情」在 `DetailEscape.test.tsx:25:23` 失败，初态应为“焦点：详情外”，实际为“焦点：其他”。第一次按 Escape 前测试就停止，Escape 行为没有被测到；不能归类为 Escape 路由失败或通过。
+- **硬件 Tab 写入搜索框仍开放**：当前 main 的 iOS 模拟器仍可复现。临时测试（跑后已删）解锁、全局搜索“登录 Login”并回车，结果出现后按三次 Tab，查询变为 `"登录 Login\t\t\t"`；`83ff468` 结果相同。仅模拟器驱动注入路径有证据，真机及 iPad 硬件键盘未验，不因目标 Escape 用例收口而关闭该项。
+
+以上补测不抵扣 Android 宽屏实验撤回、IME K109、读屏瞬态 K110 或完整跨平台键盘矩阵的未闭环项。本次归档不改代码、不改固定 NSH、不在本机执行 Apple 测试。
