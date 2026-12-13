@@ -31,6 +31,7 @@
 | [K107](evidence/K107_ANDROID_TALKBACK.md) | TODO | 单输入框最小复现已独立实跑；默认名称站为全屏祖先，与内部 EditText 分离；变体可迁至包装层但仍未修复；截图、树、实际语音和英文 issue 草稿齐备，草稿未提交 | 依赖 NSH InputBox/祖先无障碍语义映射修复及实测；尚未修复，K091 继续保持 DOING，不以复现解除验收或生产门禁 |
 | [K108](evidence/K108_ANDROID_KEYBOARD.md) | DOING | Escape、导航/样本焦点环及详情命名焦点已先红后修；导航常态 2dp 占位后手机/宽屏 bounds 不动；详情标题 announce 单次全文 TTS 完成，清理旧回焦请求补原生观察 | IME 转 [K109](#android-ime-原生避让)；宽屏清理上下文后回空名宿主，责任未定；标题后仍重复返回按钮语音；历史 26/52ms 回跳需 NSH 插桩，本分支不再深挖；完整键盘验收未闭环，不改固定 NSH |
 | [K109](evidence/K108_ANDROID_KEYBOARD.md#11-ime-外层-tsx-单轮实验2026-12-07) | TODO | K108 外层 inset 实验能露出读取/底栏，但输入框仍异常移位或被缩短 viewport 裁掉；实验未保留 | 需 NSH 输入框自动 padding / 布局后 reveal 与按钮焦点避让复核和修复；不改本地固定 NSH，不因任务登记声称具体调用时序已证实 |
+| [K110](#需-nsh-插桩的读屏焦点瞬态) | TODO | K108 手机单次采样记录开关详情时约 26/52ms 宿主 accessibility focus 回跳，最终稳定不抵扣瞬态 | 独立于 K108 关闭保留；需 NSH 插桩确认事件与焦点同步时序，不改固定 NSH，不将单次采样推广为宽屏或稳定时延 |
 
 表中 P0/P1/P2 为紧急度，S/M/L 为相对规模，均不是阶段编号或人日承诺。K068–K089 是个人资料/Web 增量，细化见 [专项计划](PERSONAL_VAULT_PLAN.md)；K090–K096 是 [ADR-0008](0008-nsh-unified-clients.md) 的 NSH 迁移与桌面交付任务，状态以上表为准。
 
@@ -257,15 +258,23 @@ iOS与Android同期设计；[M01–M24专项子任务](MOBILE_SYNC_TASKS.md)从�
 
 ## Android 键盘焦点与 Escape 路由
 
+K108 同时归口 [K091 Apple §10](evidence/K091_APPLE.md#10-2026-12-07-ios-剩余-4-条失败排查与测试侧修正) 的两项 iOS 键盘开放项：模拟器驱动注入硬件 Tab 写入 UITextField/搜索框（真机/iPad 未验），以及点按全局搜索结果后直接 Escape 的 native/headless 差异。本次恢复直接 Escape 测试并补关闭详情断言，未在 iOS 运行；不能据 headless 通过关闭 iOS 开放项。26/52ms 读屏宿主回跳另归 [K110](#需-nsh-插桩的读屏焦点瞬态)，不随 K108 关闭而丢失。
+
 | ID | 优先级/角色/规模 | 依赖 | 交付物 | 验收 |
 | --- | --- | --- | --- | --- |
-| K108 | P0/UI+原生+质量/M | 先隔离 TSX 与 NSH 焦点/Escape 路由，再动手，不改固定 NSH | 针对 aa327bf / [K091 §14](evidence/K091_ANDROID.md#14-android-键盘导航切片2026-12-07) 四项问题，已完成 Escape、导航/样本焦点环与详情返回/来源项恢复的分离回归及 TSX 修复；[独立证据](evidence/K108_ANDROID_KEYBOARD.md) 含源码契约限制、宿主身份及实图；IME 外层实验失败已撤，转 [K109](#android-ime-原生避让)；§12 用同一 APK 补清理原生观察、导航占位无位移及标题全文播报 | DOING；历史只听“返回列表”的行为变化已用同处 announce 局部补回，但仍重复返回语音，不靠再挪焦点；26/52ms 仅手机单次采样，回跳需 NSH 插桩，本分支不再深挖；宽屏回焦仍依赖来源行再次 onLayout，清理上下文后有宿主焦点回退，责任未定；IME/完整矩阵未闭环，不以无旧行抢焦或最后稳定抵扣其余失败，也不以源码契约替代原生快速事件时序 |
+| K108 | P0/UI+原生+质量/M | 先隔离 TSX 与 NSH 焦点/Escape 路由，再动手，不改固定 NSH | 针对 [K091 §14](evidence/K091_ANDROID.md#14-android-键盘导航切片2026-12-07) 四项问题，已完成 Escape、导航/样本焦点环与详情返回/来源项恢复的分离回归及 TSX 修复；[独立证据](evidence/K108_ANDROID_KEYBOARD.md) 含源码契约限制、宿主身份及实图；IME 实验失败已撤，转 [K109](#android-ime-原生避让)；§12 补原生观察、导航无位移及标题播报，§13 归口 iOS Tab/点按后 Escape 开放项 | DOING；仍重复返回语音；手机单次 26/52ms 回跳独立归 K110；宽屏回焦依赖来源行再次 onLayout，详情开着时换查询/重搜/翻页回宿主，先用 628295b 包复测是否既有；左列重建卸载触发按钮仅审查猜测、未验证；iOS 未在本机运行，IME/完整矩阵未闭环，不以最后稳定抵扣失败或以源码契约替代原生快速事件时序 |
 
 ## Android IME 原生避让
 
 | ID | 优先级/角色/规模 | 依赖 | 交付物 | 验收 |
 | --- | --- | --- | --- | --- |
 | K109 | P0/原生+UI+质量/M | NSH InputBox/ScrollBox 自动 padding、布局与焦点 reveal 路由 | 需 NSH 层复核并修复 IME 避让；先按 [K108 §11](evidence/K108_ANDROID_KEYBOARD.md#11-ime-外层-tsx-单轮实验2026-12-07) 对照输入框、普通按钮与底栏，跟踪 IME 变化、子 Scroll 重布局、原生 padding 复算及 reveal 先后；TSX 单轮实验已撤，不改本地固定 NSH，具体原生时序机制仍待跟踪，不以失败实验宣称排除所有 TSX 方案 | TODO；完整软键盘保持打开时，硬件 Tab/DPAD 到读取/底栏完整可见，输入框不额外顶起或被裁掉，收起后无残留空白；TalkBack 真开/真关与手机/宽屏均核对；纯触屏另验，不隐藏焦点或主动关 IME 规避；保留截图/树/窗口/logcat 与撤销安全回归 |
+
+## 需 NSH 插桩的读屏焦点瞬态
+
+| ID | 优先级/角色/规模 | 依赖 | 交付物 | 验收 |
+| --- | --- | --- | --- | --- |
+| K110 | P0/原生+无障碍+质量/M | K108 读屏原始事件与 NSH 焦点/无障碍路由插桩 | 独立承接 [K108 §8.3](evidence/K108_ANDROID_KEYBOARD.md#83-android-键盘与-talkback-抽查) 的进/出详情宿主 accessibility focus 回跳；26/52ms 仅手机单次采样，需跟踪卸载、键盘 focus、accessibility focus、事件派发和 TTS 顺序，确认责任后再修；不改本地固定 NSH | TODO；开/关详情、用户下一站、空闲与来源行恢复逐项记录，保留中间事件及完整播报顺序；补手机/宽屏重复采样，不把最终稳定、标题全文完成或单次时延当零回跳通过；不随 K108 状态变化关闭 |
 
 ## 任务领取与证据模板
 
