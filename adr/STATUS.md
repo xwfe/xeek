@@ -2,7 +2,7 @@
 
 ## 2026-12-13：归档 K108 iOS/macOS 补测
 
-完整读取 macOS 子会话在 main 9f149d9 的报告，见 [K108 §14](evidence/K108_ANDROID_KEYBOARD.md#14-iosmacos-补测归档main-9f149d9)。目标“点按结果后直接 Escape 分层关闭”在 iOS 两次全目录、单文件及 macOS 均通过，#21 对应 iOS 未验项按模拟器已验收口；不代表真机。headless 87/87；iOS 两轮分别 40/58、49/58；macOS 57/58，GlobalSearch 一条宽屏 NSH_SKIP 仍被计入通过但未执行。iOS 稳定 9 败中，K108 新增 DetailEscape 3 项及 DetailFocus 4 项因 open 的 width/platform 不受目标支持而未执行，列为不可移植开放项；另两项 Detail 在 83ff468 已有。额外偶发 9 败未定因。macOS DetailEscape 首项在 :25 初态焦点“其他”而非“详情外”，未测到 Escape，仍开放。模拟器硬件 Tab 写入搜索框仍可复现，真机/iPad 未验。全部为模拟器或 macOS 本机虚拟机结果，本 Linux 会话只归档、不重跑 Apple、不改代码；K108 DOING，K109/K110 与生产门禁不变。
+完整读取 macOS 子会话在 main 9f149d9 的报告及精确计数补充，见 [K108 §14](evidence/K108_ANDROID_KEYBOARD.md#14-iosmacos-补测归档main-9f149d9)。目标“点按结果后直接 Escape 分层关闭”在 iOS 两次全目录、单文件及 macOS 均通过，#21 对应 iOS 未验项按模拟器已验收口；不代表真机。运行器通过数不能直接当实跑数：headless 87/87，NSH_SKIP=0、NSH_FALLBACK=0，实跑通过 87（58 TSX + 29 项仅 headless 跑的 Rust 测试）；iOS 第 1 轮 40/58，NSH_SKIP=15、NSH_FALLBACK=16（12 项），实跑通过 25；第 2 轮 49/58，同为跳过 15、回退 16（12 项），实跑通过 34；iOS 单跑 GlobalSearch 7/7，NSH_SKIP=1、NSH_FALLBACK=0，实跑通过 6；macOS 57/58，NSH_SKIP=1（Lifecycle inactive）、NSH_FALLBACK=0，实跑通过 56。GlobalSearch 宽屏用例仅在三轮 iOS 均跳过，在 headless/macOS 均实跑通过；macOS 跳过的是 Lifecycle，不是 GlobalSearch。两轮 iOS 回退的 12 项用设备全屏尺寸，并非测试要求的尺寸。iOS 稳定 9 败中，K108 新增 DetailEscape 3 项及 DetailFocus 4 项因 open 参数不支持而未执行，计入失败、不计入跳过，列为不可移植开放项；另两项 Detail 在 83ff468 已有。额外偶发 9 败未定因。macOS DetailEscape 首项在 :25 初态焦点“其他”而非“详情外”，未测到 Escape，仍开放。模拟器硬件 Tab 写入搜索框仍可复现，真机/iPad 未验。全部为模拟器或 macOS 本机虚拟机结果，本 Linux 会话只归档、不重跑 Apple、不改代码；K108 DOING，K109/K110 与生产门禁不变。
 
 ## 2026-12-13：K108 宽屏 columns 优先实验撤回
 

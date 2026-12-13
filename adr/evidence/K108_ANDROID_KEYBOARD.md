@@ -462,7 +462,7 @@ error 2 tests: 0 passed, 2 failed (8.3s)
 
 ## 14. iOS/macOS 补测归档（main 9f149d9）
 
-本节完整读取并归档 macOS 子会话报告 `~/k090-logs/k108-ios-escape/macos-session-report.md` 的结论，不是在本 Linux 会话重跑 Apple 测试。原报告附 headless.log、ios-full.log、ios-full2.log、macos-full.log、main-tab.log 五份完整日志的附件地址；本节依据原报告，未独立下载核对附件。**全部为 iOS 模拟器或 macOS 本机虚拟机结果，不代表真机或 iPad 验收。** K108 仍 DOING。
+本节完整读取并归档 macOS 子会话报告 `~/k090-logs/k108-ios-escape/macos-session-report.md` 及精确计数补充 `~/k090-logs/k108-ios-escape/macos-skip-counts.md` 的结论，不是在本 Linux 会话重跑 Apple 测试。原报告附 headless.log、ios-full.log、ios-full2.log、macos-full.log、main-tab.log 五份完整日志的附件地址，计数补充另附 main/base GlobalSearch 日志地址；本节依据两份报告，未独立下载核对附件。**全部为 iOS 模拟器或 macOS 本机虚拟机结果，不代表真机或 iPad 验收。** K108 仍 DOING。
 
 ### 环境与命令
 
@@ -483,16 +483,21 @@ export CARGO_INCREMENTAL=0
 
 ### 通过数与目标用例收口
 
-| 运行 | 原报告结果 | 点按结果与 Escape 返回 |
-| --- | --- | --- |
-| headless 全目录 | 87/87 通过 | 通过，7.3s |
-| iOS 全目录第 1 次 | 58 项：40 通过、18 失败 | 通过，11.1s |
-| iOS 全目录第 2 次 | 58 项：49 通过、9 失败 | 通过，9.2s |
-| iOS 单跑 GlobalSearch.test.tsx | 7/7 通过 | 通过 |
-| iOS 单跑 Detail.test.tsx，main 与 #20 合并提交 83ff468 | 两者均 7 项：5 通过、2 失败 | 不属目标用例所在文件 |
-| macOS 全目录 | 58 项：57 通过、1 失败 | 通过，4.3s |
+| 运行 | 运行器通过数 / 总数 | NSH_SKIP 次数 | NSH_FALLBACK 次数（涉及用例数） | 扣除跳过后实跑通过 | 点按结果与 Escape 返回 |
+| --- | --- | --- | --- | --- | --- |
+| headless 全目录 | 87/87 | 0 | 0（0 项） | 87（TSX 58） | 通过，7.3s |
+| iOS 全目录第 1 次 | 40/58，18 失败 | 15 | 16（12 项） | 25 | 通过，11.1s |
+| iOS 全目录第 2 次 | 49/58，9 失败 | 15 | 16（12 项） | 34 | 通过，9.2s |
+| iOS 单跑 GlobalSearch.test.tsx | 7/7 | 1 | 0（0 项） | 6 | 通过 |
+| macOS 全目录 | 57/58，1 失败 | 1（Lifecycle inactive） | 0（0 项） | 56 | 通过，4.3s |
 
-目标用例验证：点按搜索结果后直接按第一次 Escape 仅关详情，搜索框保留且查询仍是“登录 Login”；第二次 Escape 关闭搜索。#21 恢复直接 Escape 后留下的 iOS 未验项据此按**模拟器已验**收口，macOS 本机虚拟机也通过；不据此称 iOS/macOS 全目录通过。GlobalSearch 另一条宽屏用例开头 `NSH_SKIP`（0ms），虽计入通过，实际未执行；报告中的通过数原样保留，不把跳过算覆盖。
+沿用 [K091 Apple §10](K091_APPLE.md#10-2026-12-07-ios-剩余-4-条失败排查与测试侧修正) 的折算口径：跳过均被运行器计入通过，实跑通过数为 passed 减 NSH_SKIP；headless 无任何标记。87 与 58 相差的 29 项是仅 headless 执行的 Rust 测试，其余 58 项是 TSX。计数补充按标记后紧接的用例结果归属，NSH_FALLBACK 是事件次数，不是额外跳过数。
+
+两轮 iOS 全目录各跳过同样 15 项：App 断点 4、GlobalSearch 宽屏键盘 1、Lifecycle inactive 1、ReminderPreview 4、TemplateForm 4、UnlockState 宽屏 1。各有 16 次回退，涉及 12 项且均通过（App 1、Lifecycle 7、ReminderPreview 1、Scale 1、UnlockState 1、Vault 1；Lifecycle 的确定性屏障用例回退 5 次）。**这 12 项改用设备全屏尺寸执行，不是测试要求的尺寸，不能算要求尺寸下的布局覆盖。** DetailEscape/DetailFocus 共 7 项 open 失败计入失败数，没有跳过标记，不算在 15 项跳过里。
+
+GlobalSearch 宽屏用例「全局搜索回车提交与键盘打开、Escape 返回」**仅在 iOS 跳过，三轮 iOS（两次全目录、一次单文件）均跳过**，0ms 并计入通过；它在 headless 实跑通过（6.3s），在 macOS 也实跑通过（4.3s）。macOS 唯一跳过的是 Lifecycle「非活动后台唤醒均撤销 Rust 权限且恢复不复活」，不是 GlobalSearch。该 Lifecycle 用例虽在 iOS/macOS 耗时约 7s/2.6s，但仅执行解锁和读取，在第一个 inactive 事件即返回，inactive/background/wake 三个事件断言均未执行，故按整项跳过计。
+
+目标用例验证：点按搜索结果后直接按第一次 Escape 仅关详情，搜索框保留且查询仍是“登录 Login”；第二次 Escape 关闭搜索。#21 恢复直接 Escape 后留下的 iOS 未验项据此按**模拟器已验**收口，macOS 本机虚拟机也通过；不据此称 iOS/macOS 全目录通过，不把跳过或全屏回退当作原要求覆盖。
 
 ### 失败分类与仍开放项
 
