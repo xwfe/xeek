@@ -71,35 +71,41 @@ test("详情锁库清空，重新打开不恢复已读值", async () => {
   expect(app.texts().filter(text => text === "尚未读取").length).toBe(4);
 });
 
-test("详情在途字段切换和锁库后均丢弃旧回复", async () => {
-  for (const revoke of ["switch", "lock"]) {
-    const app = await login(true);
-    await app.type("id:search", "登录 Login");
-    await app.press("id:search-submit");
-    await app.waitFor("text:摘要已加载");
+async function staleReply(revoke: "switch" | "lock") {
+  const app = await login(true);
+  await app.type("id:search", "登录 Login");
+  await app.press("id:search-submit");
+  await app.waitFor("text:摘要已加载");
+  await app.press("id:summary-row-0");
+  await app.press("id:detail-read-Password");
+  await app.waitFor("id:detail-copy");
+  await app.press("id:detail-arm");
+  await app.press("id:detail-read-UserName");
+  await app.press("id:detail-wait");
+  await app.waitFor("text:审计 详情屏障已到达");
+  await app.press("id:detail-copy");
+  await app.waitFor("text:LOCKED_OR_BUSY");
+  if (revoke === "lock") await app.press("id:detail-lock");
+  else {
+    await app.press("id:detail-back");
     await app.press("id:summary-row-0");
-    await app.press("id:detail-read-Password");
-    await app.waitFor("id:detail-copy");
-    await app.press("id:detail-arm");
-    await app.press("id:detail-read-UserName");
-    await app.press("id:detail-wait");
-    await app.waitFor("text:审计 详情屏障已到达");
-    await app.press("id:detail-copy");
-    await app.waitFor("text:LOCKED_OR_BUSY");
-    if (revoke === "lock") await app.press("id:detail-lock");
-    else {
-      await app.press("id:detail-back");
-      await app.press("id:summary-row-0");
-    }
-    await app.press("id:release-barrier");
-    expect(app.texts()).not.toContain("synthetic-user");
-    expect(app.texts()).not.toContain("用户名 / 邮箱已读取");
-    if (revoke === "switch") {
-      await app.press("id:detail-read-UserName");
-      await app.waitFor("text:synthetic-user");
-      expect(app.texts()).toContain("synthetic-user");
-    } else expect(app.shows("id:entry-detail")).toBe(false);
   }
+  await app.press("id:release-barrier");
+  expect(app.texts()).not.toContain("synthetic-user");
+  expect(app.texts()).not.toContain("用户名 / 邮箱已读取");
+  return app;
+}
+
+test("详情在途字段切换后丢弃旧回复", async () => {
+  const app = await staleReply("switch");
+  await app.press("id:detail-read-UserName");
+  await app.waitFor("text:synthetic-user");
+  expect(app.texts()).toContain("synthetic-user");
+});
+
+test("详情在途锁库后丢弃旧回复", async () => {
+  const app = await staleReply("lock");
+  expect(app.shows("id:entry-detail")).toBe(false);
 });
 
 test("空标题详情使用无标题与无字头像", async () => {

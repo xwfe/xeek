@@ -259,3 +259,26 @@ iOS 5 条失败（清单与数量一致）：
 5. `UnlockState.test.tsx` 错误主密码清除已显示密码、字段与列表：找不到 `id:vault-password`，屏幕停在条目详情（`返回列表`/`登录 Login`）；原因未查，不按移动布局/设备尺寸归类。
 
 总数口径：`--target macos/ios` 只跑 TSX 宿主用例，共 48 条；无目标/headless 69 条 = 48 TSX + Rust crate 21 条（`cargo test --manifest-path tests/nsh_candidate/rust/Cargo.toml --lib` 20 项 + `--test host_revoke` 1 项）。差值 21 全部是 Rust crate 测试，不是 Apple 宿主用例。
+
+## 10. 2026-12-07 iOS 剩余 4 条失败排查与测试侧修正
+
+基于 main `22c3b36`，固定 NSH `2f51d86` 未改，诊断用例不入库。逐条根因与改法：
+
+1. Detail 详情在途字段切换和锁库后均丢弃旧回复：switch/lock 两轮串在一条里，iOS 每次 press 0.4–1.4 s，超出默认 30 s（放到 180 s 时 32.5 s 通过）。拆成「字段切换后」「锁库后」两条，不加显式超时；本轮 iOS 17.5 s / 14.7 s。
+2. RejectedPage 超长字节搜索：iOS 逐字键入慢（clear 加 86 个「合」11.0 s），180 s 下 37.5 s 通过。只给这条显式 `90_000`，断言不变；本轮 iOS 36.7 s。
+3. UnlockState 错误主密码清除：原用例依赖宽屏分栏，详情打开时口令框仍在（`VaultPanel.tsx` 的 `!detail() || props.columns`）；iOS 不接受 width，回退成手机全屏后找不到口令框。宽屏用例改 `openSized`，iOS 记跳过；新增「窄屏详情返回后错误主密码清除已读字段与列表」：不带选项 `open`，先断言详情打开时口令框和列表不可见，再返回、输错主密码，保留原用例全部撤权断言；iOS 实跑 15.6 s 通过。
+4. GlobalSearch 键盘打开：原用例假定桌面 Tab 顺序（3 次 Tab 到结果），NSH 在 iOS/Android 上 Tab 只在输入框之间移动（headless `tabs_to_views`）。桌面 Tab 用例改 `openSized`（`platform: "linux"`），iOS 记跳过；新增「全局搜索回车提交、点按结果与 Escape 返回」：硬件 Enter 提交、点按结果、「返回搜索」、Escape 关闭全局搜索；iOS 实跑 8.4 s 通过。与评审方案的偏差：点按结果后直接按 Escape 退出详情，在 native iOS 通过，在 headless 无响应（点按不给键盘焦点；窄屏下 GlobalSearch 已卸载，其 Escape 绑定不在；`EntryDetail` 的 `captureKeys` 只在焦点在详情内时生效），所以新用例用返回按钮退出详情，Escape 只用于关闭搜索。
+
+重新折算（§9 口径，运行器 passed 按 `NSH_SKIP` 扣除）：
+
+- `nsh test tests/nsh_candidate --target ios`：退出 1，`51 tests: 50 passed, 1 failed (9m 26s)`；`NSH_SKIP=15`（lifecycle 1 + `openSized` 14：App 断点 4、ReminderPreview 4、TemplateForm 4、UnlockState 宽屏 1、GlobalSearch 桌面 Tab 1），`NSH_FALLBACK=16`。折算：35 实跑通过 + 15 跳过 + 1 实跑失败。相对 §9：Detail 在途 1 条失败变 2 条实跑通过，RejectedPage 失败变实跑通过；UnlockState 宽屏、GlobalSearch 桌面 Tab 各 1 条从失败变跳过，iOS 上的覆盖分别由新增窄屏用例和点按用例实跑承担，宽屏与桌面 Tab 行为仍只由 macOS 和 headless 覆盖。剩余失败是 Detail 宽屏切换条目（模拟器不能改设备尺寸），本轮未改；iOS 失败没有清零。
+- `nsh test tests/nsh_candidate --target macos --foreground`：退出 0，`51 tests: 51 passed, 0 failed (4m 46s)`；`NSH_SKIP=1`（lifecycle inactive）、`NSH_FALLBACK=0`。折算：50 实跑通过 + 1 跳过。
+- `nsh test tests/nsh_candidate`（headless）：退出 0，`72 tests: 72 passed, 0 failed (1m 44s)` = 51 TSX + Rust crate 21。
+
+开放项（未定，待键盘任务 K108 合入时一并归口登记，本分支不在 `adr/TASKS.md` 编号）：
+
+- iOS 硬件 Tab 写进 `UITextField`：已在模拟器观察到（测试驱动注入按键），全局搜索查询值变成 `登录 Login\t\t\t`，headless 的 iOS 平台不写入文字；真机与 iPad 硬件键盘未验。涉及 iPad 接硬件键盘场景，不写成已确认的 NSH 缺陷，也不改固定 NSH。
+- 点按全局搜索结果后按 Escape：native iOS 模拟器退出详情，headless 无响应，同属硬件键盘场景，未判定哪端为准。
+
+这 4 条测试失败本身未发现 TSX 产品缺陷；上面两项是未定开放项。生产 KDBX 写门禁未动。
+
