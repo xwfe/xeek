@@ -101,7 +101,8 @@ test("全局搜索回车提交、点按结果与 Escape 返回", async () => {
   await app.waitFor("id:global-result-0");
   await app.press("id:global-result-0");
   await app.waitFor("id:entry-detail");
-  await app.press("id:detail-back");
+  await app.keyboard.press("escape");
+  expect(app.shows("id:entry-detail")).toBe(false);
   expect(app.shows("id:global-search")).toBe(true);
   expect(app.value("id:global-query")).toBe("登录 Login");
   await app.keyboard.press("escape");

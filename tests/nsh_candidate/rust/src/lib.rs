@@ -5,6 +5,8 @@ use std::sync::atomic::AtomicU32;
 use nsh_core::prelude::*;
 
 mod controls;
+#[cfg(test)]
+mod focus_contract;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 #[cfg(not(target_arch = "wasm32"))]

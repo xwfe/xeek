@@ -2,7 +2,7 @@ import { cleanup, effect, host, lifecycle, Scroll, setAccessibilityFocus, signal
 import { Input } from "nsh/base";
 import { VaultSession } from "keex/vault";
 import { palette } from "./theme";
-import { Button, Card, fieldFocus, fieldStyle, Row } from "./ui";
+import { Button, buttonFocus, Card, fieldFocus, fieldStyle, Row } from "./ui";
 import { EntryDetail } from "./EntryDetail";
 import { GlobalSearch } from "./GlobalSearch";
 
@@ -31,7 +31,6 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
   const globalOffset = signal(0);
   let globalEpoch = 0;
   const rowRefs = new Map<string, ViewRef>();
-  let headingRef: ViewRef | undefined;
   let returnFocus = "";
   let detailEpoch = 0;
   let passwordEpoch = 0;
@@ -48,6 +47,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
   const pageSize = () => sample() === "baseline" ? 2 : 50;
 
   function clearGlobal() {
+    returnFocus = "";
     globalEpoch++;
     globalRows.set([]);
     globalQuery.set("");
@@ -70,6 +70,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
   });
   function closeGlobal() { clearDetail(); clearGlobal(); props.closeSearch?.(); }
   function changeGlobal(text: string) {
+    returnFocus = "";
     globalEpoch++;
     clearDetail();
     globalQuery.set(text);
@@ -78,11 +79,13 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     globalOffset.set(0);
     globalMessage.set(ticket ? "输入标题后搜索" : "先解锁密码库");
   }
+  function changeQuery(text: string) { returnFocus = ""; query.set(text); }
   async function searchGlobal(start: number) {
     if (globalBusy()) return;
     if (!ticket) { globalMessage.set("先解锁密码库"); return; }
     const text = globalQuery().trim();
     if (!text) { globalMessage.set("输入标题搜索"); return; }
+    returnFocus = "";
     clearDetail();
     const current = ticket;
     const generation = ++globalEpoch;
@@ -112,13 +115,15 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     passwordShown.set(false);
     detail.set(undefined);
   }
-  function focusHeading(node: ViewRef) {
-    headingRef = node;
+  function focusDetailControl(node: ViewRef) {
     node.focus();
     setAccessibilityFocus(node);
     node.reveal({ vertical: "nearest", animated: false });
   }
-  effect(() => { if (detail() && headingRef) focusHeading(headingRef); });
+  function focusReturnedRow(id: string) {
+    const node = rowRefs.get(id);
+    if (returnFocus === id && node) { returnFocus = ""; focusDetailControl(node); }
+  }
   function openDetail(row: { id: string; title: string }) {
     clearDetail();
     if (props.globalSearch) props.openPassword?.();
@@ -127,8 +132,6 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
   function closeDetail() {
     returnFocus = detail()?.id ?? "";
     clearDetail();
-    const node = rowRefs.get(returnFocus);
-    if (node) { node.focus(); setAccessibilityFocus(node); node.reveal({ vertical: "nearest", animated: false }); }
   }
   async function readDetail(key: string) {
     const entry = detail();
@@ -203,6 +206,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     }
   }
   async function page() {
+    returnFocus = "";
     setEditorTarget("");
     rows.set([]);
     if (!ticket) return;
@@ -227,6 +231,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     value.set("");
   }
   function clearUi() {
+    returnFocus = "";
     props.onClearUi?.();
     uiEpoch++;
     clearDetail();
@@ -303,17 +308,17 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     <View style={{ flexDirection: props.columns ? "row" : "column", gap: 20 }}>
     {props.globalSearch && (!detail() || props.columns) && <GlobalSearch query={globalQuery()} rows={globalRows()} message={globalMessage()} offset={globalOffset()} busy={globalBusy()} unlocked={unlocked()}
       change={changeGlobal} search={start => void run(() => searchGlobal(start))} close={closeGlobal} escape={() => detail() ? closeDetail() : closeGlobal()} lock={lock} open={openDetail}
-      rowRef={(id, node) => { rowRefs.set(id, node); if (returnFocus === id) { returnFocus = ""; node.focus(); setAccessibilityFocus(node); } }} />}
+      rowRef={(id, node) => { rowRefs.set(id, node); }} rowReady={focusReturnedRow} />}
     {!props.globalSearch && props.active !== false && (!detail() || props.columns) && <View style={{ flex: props.columns ? 1 : undefined, minWidth: 0, gap: 12 }}>
     <Card title="密码库">
       <View style={{ flexDirection: "row", padding: 3, borderRadius: 10, backgroundColor: palette().raised }}>
-        <View testID="sample-baseline" role="button" accessibilityState={{ selected: sample() === "baseline" }} activeStyle={{ opacity: 0.6 }} accessibilityLabel="基础库" onPress={() => selectSample("baseline")} style={{ flex: 1, minHeight: 36, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: sample() === "baseline" ? palette().surface : "transparent" }}>
+        <View testID="sample-baseline" role="button" accessibilityState={{ selected: sample() === "baseline" }} activeStyle={{ opacity: 0.6 }} focusStyle={buttonFocus()} focusVisibleStyle={buttonFocus()} accessibilityLabel="基础库" onPress={() => selectSample("baseline")} style={{ flex: 1, minHeight: 36, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: sample() === "baseline" ? palette().surface : "transparent" }}>
           <Text style={{ fontSize: 13, fontWeight: sample() === "baseline" ? "600" : "400", color: sample() === "baseline" ? palette().text : palette().muted }}>基础库</Text>
         </View>
-        <View testID="sample-1000" role="button" accessibilityState={{ selected: sample() === "scale-1000" }} activeStyle={{ opacity: 0.6 }} accessibilityLabel="一千条" onPress={() => selectSample("scale-1000")} style={{ flex: 1, minHeight: 36, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: sample() === "scale-1000" ? palette().surface : "transparent" }}>
+        <View testID="sample-1000" role="button" accessibilityState={{ selected: sample() === "scale-1000" }} activeStyle={{ opacity: 0.6 }} focusStyle={buttonFocus()} focusVisibleStyle={buttonFocus()} accessibilityLabel="一千条" onPress={() => selectSample("scale-1000")} style={{ flex: 1, minHeight: 36, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: sample() === "scale-1000" ? palette().surface : "transparent" }}>
           <Text style={{ fontSize: 13, fontWeight: sample() === "scale-1000" ? "600" : "400", color: sample() === "scale-1000" ? palette().text : palette().muted }}>一千条</Text>
         </View>
-        <View testID="sample-10000" role="button" accessibilityState={{ selected: sample() === "scale-10000" }} activeStyle={{ opacity: 0.6 }} accessibilityLabel="一万条" onPress={() => selectSample("scale-10000")} style={{ flex: 1, minHeight: 36, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: sample() === "scale-10000" ? palette().surface : "transparent" }}>
+        <View testID="sample-10000" role="button" accessibilityState={{ selected: sample() === "scale-10000" }} activeStyle={{ opacity: 0.6 }} focusStyle={buttonFocus()} focusVisibleStyle={buttonFocus()} accessibilityLabel="一万条" onPress={() => selectSample("scale-10000")} style={{ flex: 1, minHeight: 36, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: sample() === "scale-10000" ? palette().surface : "transparent" }}>
           <Text style={{ fontSize: 13, fontWeight: sample() === "scale-10000" ? "600" : "400", color: sample() === "scale-10000" ? palette().text : palette().muted }}>一万条</Text>
         </View>
       </View>
@@ -355,7 +360,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     <Card title="条目">
       <Row>
         <View style={{ flex: 1 }}>
-          <Input testID="search" value={query()} onChange={({ value }) => query.set(value)} placeholder="搜索标题" accessibilityLabel="搜索标题" autoCapitalize="none" autoCorrect={false} style={fieldStyle()} focusStyle={fieldFocus()} />
+          <Input testID="search" value={query()} onChange={({ value }) => changeQuery(value)} placeholder="搜索标题" accessibilityLabel="搜索标题" autoCapitalize="none" autoCorrect={false} style={fieldStyle()} focusStyle={fieldFocus()} />
         </View>
         <Button testID="search-submit" label="搜索" kind="ghost" onPress={() => run(async () => { offset = 0; await page(); })} />
       </Row>
@@ -364,7 +369,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
         {rows().map((row, index) => (
           <View testID={`summary-row-${index}`} role="button" focusable accessibilityLabel={`查看${row.title.trim() || "（无标题）"}的详情`}
             accessibilityState={{ selected: detail()?.id === row.id }} onPress={() => openDetail(row)}
-            ref={node => { rowRefs.set(row.id, node); if (returnFocus === row.id) { returnFocus = ""; node.focus(); setAccessibilityFocus(node); } }}
+            ref={node => { rowRefs.set(row.id, node); }} onLayout={() => focusReturnedRow(row.id)}
             focusStyle={{ borderWidth: 2, borderColor: palette().accent }}
             style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: palette().line, backgroundColor: detail()?.id === row.id ? palette().soft : "transparent" }}>
             <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: palette().soft }}>
@@ -382,7 +387,7 @@ export function VaultPanel(props: { controls?: boolean; columns?: boolean; activ
     </View>}
     {detail() && <View style={{ flex: props.columns ? 1 : undefined, minWidth: 0 }}>
       <EntryDetail entry={detail()!} values={detailValues()} pending={detailPending()} errors={detailErrors()} shown={passwordShown()} message={detailMessage()} columns={props.columns}
-        heading={focusHeading} back={closeDetail} backLabel={props.globalSearch ? "返回搜索" : undefined} lock={lock} read={key => void run(() => readDetail(key))} toggle={togglePassword} copy={() => void run(copyDetail)} />
+        focusBack={focusDetailControl} back={closeDetail} backLabel={props.globalSearch ? "返回搜索" : undefined} lock={lock} read={key => void run(() => readDetail(key))} toggle={togglePassword} copy={() => void run(copyDetail)} />
     </View>}
     {!detail() && !props.globalSearch && props.active !== false && <View style={{ flex: props.columns ? 1 : undefined, gap: 12 }}>
     <Card title="首条用户名">

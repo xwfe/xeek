@@ -1,6 +1,6 @@
 import { mount, safeArea, Scroll, setAccessibilityFocus, signal, Text, View, type ViewRef } from "nsh";
 import { layout, palette } from "./theme";
-import { Button, CategoryPage, NavIcon } from "./ui";
+import { Button, buttonFocus, CategoryPage, NavIcon } from "./ui";
 import { VaultPanel } from "./VaultPanel";
 import { ReminderCard, ReminderSettings } from "./ReminderPreview";
 import { TemplateForm } from "./TemplateForm";
@@ -31,8 +31,9 @@ function App() {
     }}>
       {layout().sidebar && <Text style={{ fontSize: 22, fontWeight: "700", color: palette().text, paddingHorizontal: 12, paddingBottom: 16 }}>keex</Text>}
       {tabs.map((tab, index) => (
-        <View testID={`tab-${index}`} role="tab" accessibilityLabel={tab} accessibilityState={{ selected: selected() === index }} activeStyle={{ opacity: 0.6 }} onPress={() => { discardForm(); globalSearch.set(false); selected.set(index); }} style={{
+        <View testID={`tab-${index}`} role="tab" accessibilityLabel={tab} accessibilityState={{ selected: selected() === index }} activeStyle={{ opacity: 0.6 }} focusStyle={buttonFocus()} focusVisibleStyle={buttonFocus()} onPress={() => { discardForm(); globalSearch.set(false); selected.set(index); }} style={{
           flex: layout().sidebar ? undefined : 1, minHeight: layout().sidebar ? 48 : 58, paddingHorizontal: layout().sidebar ? 12 : 0, borderRadius: 10,
+          borderWidth: 2, borderColor: "transparent",
           flexDirection: layout().sidebar ? "row" : "column", gap: 5, justifyContent: layout().sidebar ? "flex-start" : "center", alignItems: "center",
           backgroundColor: selected() === index ? palette().soft : "transparent",
         }}>
