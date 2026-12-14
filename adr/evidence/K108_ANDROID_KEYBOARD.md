@@ -501,7 +501,19 @@ GlobalSearch 宽屏用例「全局搜索回车提交与键盘打开、Escape 返
 
 ### 失败分类与仍开放项
 
-后续测试侧修正：DetailEscape 3 项及 DetailFocus 4 项统一使用现有 `openSized`（同时覆盖 width/platform 的不支持错误）；不接受参数时按 K091 Apple §10 输出每项一次 `NSH_SKIP` 后返回，不作全屏回退、不改断言，参数受支持的 headless/macOS 仍执行原用例。iOS 实测尚未补；预期该 7 项从 open 失败转为跳过（全目录跳过数由 15 增至 22，回退仍 16 次/12 项），不算新增行为覆盖，也不改写上表历史实测计数。
+后续测试侧修正 `7410746`：DetailEscape 3 项及 DetailFocus 4 项统一使用现有 `openSized`（同时覆盖 width/platform 的不支持错误）；不接受参数时每项一次 `NSH_SKIP` 后返回，不作全屏回退、不改断言。macOS 子会话 `0b4fc66b` 已在该提交补测：固定 NSH `2f51d86`，iPhone 17 模拟器 `E0224A22-F874-4B8C-83FB-EB084492C493` 上两轮 iOS 全目录；macOS 用 `--target macos --foreground` 跑一轮全目录。仍仅模拟器/macOS 本机虚拟机结果，不代表真机。
+
+| 7410746 运行 | 运行器通过数 / 总数 | NSH_SKIP | NSH_FALLBACK（涉及用例数） | 扣除跳过后实跑通过 |
+| --- | --- | --- | --- | --- |
+| iOS 第 1 轮 | 48/58，10 失败（13m 6s） | 22 | 16 次（12 项） | 26 |
+| iOS 第 2 轮 | 56/58，2 失败（10m 22s） | 22 | 16 次（12 项） | 34 |
+| macOS --foreground | 58/58，0 失败（6m 23s） | 1（Lifecycle inactive） | 0（0 项） | 57 |
+
+以上由本地复制的 `~/k090-logs/k108-ios-open-params/{ios-full.log,ios-full-2.log,macos-full.log}` 核对：与子会话提供表格无计数差异；回退按标记后紧接的用例归属，设备全屏回退不算指定尺寸覆盖。子会话另称跑过 Detail.test.tsx 单文件，但本次未提供该单跑日志，未独立核对其结果。
+
+iOS 两轮跳过均为原 15 + DetailEscape 3 + DetailFocus 4 = 22；这 7 项各为 NSH_SKIP 后 0ms“通过”，原 open 失败不再出现，**行为覆盖仍缺**。与上表 main 历史第 2 轮相比，运行器通过从 49 增至 56、稳定失败从 9 降至 2，但扣除跳过后的实跑通过仍是 34，不是覆盖增加。剩余两项为 Detail「空标题详情使用无标题与无字头像」第 2 轮 `the test did not end in 30 s`（30.4s），及「宽屏切换条目保持列表，详情不保留已读状态」报 `a simulator's screen keeps its device's size`。第 1 轮另 8 项偶发失败（Detail 5、EditorTarget 1、GlobalSearch 2），第 2 轮通过，原因未查清，不改写前述 main 轮次的 9 项偶发历史。
+
+macOS 的 7 项详情测试均有非零耗时、无跳过标记，实际执行通过；此前 DetailEscape「详情 Escape 在焦点位于详情外时仍关闭详情」本轮也通过（916ms），但仅一轮，不能宣称旧问题已修复，重复稳定性仍开放。macOS 唯一跳过仍为 Lifecycle inactive。上方 main 历史计数及下方历史失败记录保留，不用本轮结果覆盖旧记录。
 
 - **iOS 两轮稳定失败 9 项，其中 K108 新增的 7 项实际未执行，登记为 K108 Apple 目标测试不可移植开放项**：DetailEscape 3 项、DetailFocus 4 项均在 open 阶段（0ms）失败，报 `open("./App.tsx"): \`width\` is unsupported on --target ios` 或 `open("./DetailEscapeApp.tsx"): \`platform\` is unsupported on --target ios`。不能写成 Escape/回焦行为已在 iOS 测过或已失败；后续按上述 openSized 修正处理，iOS 行为覆盖仍未补。
 - 另 2 项 Detail 稳定失败：宽屏切换条目报 `a simulator's screen keeps its device's size`；空标题详情报 `the test did not end in 30 s`，30 秒内只翻到第 24 条。该文件在 main 与 `83ff468` 上单跑均为同样两项失败（5/7），原报告据此判定不是 #21 引入；不归作 K108 新增的上述 7 项。
