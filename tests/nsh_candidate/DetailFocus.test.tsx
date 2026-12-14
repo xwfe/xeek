@@ -1,9 +1,11 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openSized } from "./open";
 
 for (const width of [390, 1280]) {
   for (const search of [false, true]) {
     test(`详情返回按钮键盘激活与来源项恢复 ${width} ${search ? "搜索" : "列表"}`, async () => {
-      const app = await open("./App.tsx", { platform: "linux", width, height: 900 });
+      const app = await openSized("./App.tsx", { platform: "linux", width, height: 900 });
+      if (!app) return;
       await app.type("id:vault-password", "keex-synthetic-V41-VAULT");
       await app.press("id:unlock");
       await app.waitFor("text:摘要已加载");

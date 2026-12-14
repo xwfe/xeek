@@ -501,7 +501,9 @@ GlobalSearch 宽屏用例「全局搜索回车提交与键盘打开、Escape 返
 
 ### 失败分类与仍开放项
 
-- **iOS 两轮稳定失败 9 项，其中 K108 新增的 7 项实际未执行，登记为 K108 Apple 目标测试不可移植开放项**：DetailEscape 3 项、DetailFocus 4 项均在 open 阶段（0ms）失败，报 `open("./App.tsx"): \`width\` is unsupported on --target ios` 或 `open("./DetailEscapeApp.tsx"): \`platform\` is unsupported on --target ios`。不能写成 Escape/回焦行为已在 iOS 测过或已失败；需后续调整测试夹具/目标参数，本次不改测试代码。
+后续测试侧修正：DetailEscape 3 项及 DetailFocus 4 项统一使用现有 `openSized`（同时覆盖 width/platform 的不支持错误）；不接受参数时按 K091 Apple §10 输出每项一次 `NSH_SKIP` 后返回，不作全屏回退、不改断言，参数受支持的 headless/macOS 仍执行原用例。iOS 实测尚未补；预期该 7 项从 open 失败转为跳过（全目录跳过数由 15 增至 22，回退仍 16 次/12 项），不算新增行为覆盖，也不改写上表历史实测计数。
+
+- **iOS 两轮稳定失败 9 项，其中 K108 新增的 7 项实际未执行，登记为 K108 Apple 目标测试不可移植开放项**：DetailEscape 3 项、DetailFocus 4 项均在 open 阶段（0ms）失败，报 `open("./App.tsx"): \`width\` is unsupported on --target ios` 或 `open("./DetailEscapeApp.tsx"): \`platform\` is unsupported on --target ios`。不能写成 Escape/回焦行为已在 iOS 测过或已失败；后续按上述 openSized 修正处理，iOS 行为覆盖仍未补。
 - 另 2 项 Detail 稳定失败：宽屏切换条目报 `a simulator's screen keeps its device's size`；空标题详情报 `the test did not end in 30 s`，30 秒内只翻到第 24 条。该文件在 main 与 `83ff468` 上单跑均为同样两项失败（5/7），原报告据此判定不是 #21 引入；不归作 K108 新增的上述 7 项。
 - **第 1 轮额外偶发失败 9 项，原因未定**：Detail 5、EditorTarget 1、GlobalSearch 3，第 2 轮及单跑通过。原报告摘录为 `GlobalSearch.test.tsx:38:45 expected false to be true`、`no pressable view matches \`id:detail-read-UserName\``、`\`text:审计 详情屏障已到达\` showing never happened in 5000 ms`。未稳定复现，不推定为本次代码或磁盘问题。
 - **macOS DetailEscape 首项仍开放**：「详情 Escape 在焦点位于详情外时仍关闭详情」在 `DetailEscape.test.tsx:25:23` 失败，初态应为“焦点：详情外”，实际为“焦点：其他”。第一次按 Escape 前测试就停止，Escape 行为没有被测到；不能归类为 Escape 路由失败或通过。
