@@ -407,3 +407,104 @@ RESTORE=PASS (1080x2400/420dpi reset; original IME/subtype/list, font/night; Tal
 
 - 历史 26/52ms 为手机单次 accessibility focus 宿主回跳，独立登记 [K110 TODO：需 NSH 插桩的读屏焦点瞬态](../TASKS.md#需-nsh-插桩的读屏焦点瞬态)。需跟踪实际焦点/事件/TTS 顺序、补重复采样及宽屏，不以最终稳定或标题播完算无扰动，不随 K108 关闭而丢失；本轮未深挖，固定 NSH 不改。
 - 宽屏详情开着时换查询、同词重搜、翻页，§12 记录最终焦点回空名宿主。**接手先在 628295b 包上复测是否既有行为**，再与当前版本相同步骤、布局、配置对照；审查猜测为左列重建卸载触发按钮，未验证，不写成根因或已证实回归。本轮未安装旧包或新增原生实测，保留原失败和责任未定。
+
+### 2026-12-13：PR #21 合入后的宽屏基线复测
+
+上段保留整合时的待办；本次已完成该对照，**定性为 628295b 已有行为，不是其后 returnFocus 清理或 main 整合新引入**，未修复，K108 仍 DOING。仅记录普通列表的键盘焦点，不扩称全局搜索、TalkBack 或完整矩阵验收。
+
+- 基线直接复用 `~/k090-logs/k108-detail-focus/apk/keex 合成实验.apk`，原 628295b 修复阶段的留存包；SHA-256 `11d119615d1c54c86f84768bedceecc41d7e4cd0849f759d0734306585698967`，与原 SHA256SUMS 一致，未重建基线。
+- 当前包从含 #21 的 `origin/main = 9f149d93780bb1ff01e48538d773140a19b63378` 构建，固定 NSH `2f51d8611677c8a6bbad937b39756e8d0cc45350`，`CARGO_PROFILE_DEV_DEBUG=0`；APK SHA-256 `b45935df6d1cc8336ed2f924f4339dcf1b56b9cbb3c3ee8be177fefa274948ad`。未改 TSX 或固定 NSH。
+- 同一 keex35，1680×2560/240dpi（w1120dp），原暗色/字号，明确清空读屏服务并核对 TalkBack 无绑定；Tab 定位、Enter 激活。两包均解锁基础库，先开首条详情，再在左列输入 `Login` 后提交；重开结果详情后不改查询再次提交；清空查询并重新打开首条详情后按下一页。每次操作前详情均存在、发起按钮确实聚焦，操作后均关闭详情、回宿主，再 Escape 仍在宿主。基础库初始首项标题在两包不同，均按 `summary-row-0` 进入；Login 筛选后的标题同为「登录 Login」，不把初始行顺序视为相同或对排序差异归因。
+
+| 操作前详情打开 | 628295b | 当前 main |
+| --- | --- | --- |
+| 换查询后提交 | search-submit → NshView | search-submit → NshView |
+| 同词重搜 | search-submit → NshView | search-submit → NshView |
+| 下一页 | next-page → NshView | next-page → NshView |
+
+uiautomator 只能看到相同 testID 重现；另存 `dumpsys activity top` 的原生实例 hash，确认不是把新旧同名控件误作同一实例。以换查询为例：基线左列 `f6a03e9 → 5a64450`，原聚焦搜索按钮 `efbdcb8` 从活动层级消失，最终 `.F......` 在原 `NshView{709c41a}`；main 左列 `4431470 → 5960a13`，原按钮 `a6aa31b` 消失，焦点到 `NshView{f322361}`。同词重搜、下一页也均是原左列/按钮移出层级、替换实例后落宿主，详见 `analysis.json` 六组 hash。
+
+**审查猜测的节点级部分已验证**：两包单纯开详情时原来源行及左列实例就消失，左列虽然仍可见但已是新实例；从搜索按钮按 Escape 关闭详情，原搜索按钮也消失，显式关闭路径最终恢复到新实例的同名来源行。反证对照为两包各做「详情本来已关闭」的同词重搜和下一页：四组均保留原左列/按钮实例，焦点仍为 search-submit/next-page。故本轮现象不能简单归因于查询结果更新或翻页本身必然清焦点。
+
+源码可达链与观察一致：`VaultPanel.tsx` 的搜索/翻页按钮调用 `page()`，其中 `clearDetail()` 将 `detail` 清空；左列 JSX 条件读取 `(!detail() || props.columns)`，宽屏虽保持可见仍依赖 detail。固定 NSH `crates/nsh-js/src/dom.rs` 的 `insert_run` 调动态表达式、`show/reconcile` 替换返回的节点。本轮未记录 JS 动态表达式逐次调用、mount 事件或 Android framework 焦点回退调用栈，因此只确认节点替换及落点，不把完整内部时序、为何选中宿主或 TSX/NSH 修复责任宣称为已插桩确认，也不试修。
+
+证据 `~/k090-logs/k108-wide-focus/`：`probe.py`、`negative.py` 为两包相同驱动，`baseline*.log`/`main*.log`、逐站 PNG/XML/focus JSON/原生层级、APK、构建日志、原配置和恢复记录、`analysis.json` 均保留并纳入 SHA256SUMS。目视核对两包 `*-opened.png` 与 `*-query-after.png` 的双列详情开/关状态，焦点身份以 XML/原生层级为准。测后恢复原安装 APK（SHA-256 与测试前一致），IME/子类型/启用列表、TalkBack 绑定与触摸探索、字号、1080×2400/420dpi、夜间模式及 non-root adbd 复核通过。
+
+### 2026-12-13：columns 优先短路单轮实验，因关闭回焦回归撤回
+
+仅尝试一个变体：普通列表及全局搜索左列的 `(!detail() || props.columns)` 改为 `(props.columns || !detail())`，宽屏先判断 columns，不读取 detail；其余 TSX 与固定 NSH 不改。只构建一个实验 APK，SHA-256 `6ac12d4c0e5fe8d55a722e89bd60d1aa29386361eee4497af47b768b1cd8142e`。**保住按钮的局部目标达成，但宽屏关闭详情回焦回归，不满足无回归要求，已撤掉两处代码及实验专用测试；最终候选目录与 1b43985 一致，仅提交证据，不追加第二轮修法。** K108 仍 DOING，后续留给 NSH 插桩/布局回调时序复核，不据此声称所有 TSX 方案均不可行。
+
+先补两项 headless 键盘行为回归，断言提交后 Tab 仍进结果、翻页后 Enter 可继续激活下一页，不冒充原生实例 hash 查询。修复前 `red.log`：
+
+```text
+✗ tests/nsh_candidate/WideFocus.test.tsx › 宽屏详情换查询后 Tab 仍从搜索按钮进入结果 (1.4s)
+    expected false to be true
+✗ tests/nsh_candidate/WideFocus.test.tsx › 宽屏详情翻页后 Enter 仍激活原下一页按钮 (6.5s)
+    the condition never held in 5000 ms
+error 2 tests: 0 passed, 2 failed (8.3s)
+```
+
+调整后两项均通过，但完整实验目录门禁 `89 tests: 88 passed, 1 failed`；既有 `DetailFocus.test.tsx:27` 的「详情返回按钮键盘激活与来源项恢复 1280 列表」在 Escape 关闭后再次 Enter 无法重开详情，报 `expected false to be true`。未改既有测试来迁就实验；恢复源码后重跑目录为 **87 passed, 0 failed**。首次把多个测试路径传给 CLI 被拒绝（仅接受一个 PATH），改跑目录，原 CLI 报错保留。
+
+原生对照沿用上一轮驱动，新跑留存 main 对照包（三项）及唯一实验包（三项），不是拿历史观察替代本轮六组；另跑两包各两项「详情原本已关闭」反证，共四组。keex35 同为 w1120dp、暗色/原字号、明确停用 TalkBack；同样按 Tab/Enter 换查询 `Login`、同词重搜、下一页，逐站记录 XML、原生实例 hash、焦点和 Escape 后落点。
+
+| 详情打开时操作 | main 对照包 | 唯一实验包 |
+| --- | --- | --- |
+| 换查询提交 / 同词重搜 | 原按钮与左列移出层级，焦点 NshView | 左列 `1d96956`、搜索按钮 `ca65c42` 保留，焦点 search-submit |
+| 下一页 | 原按钮与左列移出层级，焦点 NshView | 同一左列、下一页按钮 `87ca28d` 保留，焦点 next-page |
+| 详情原本关闭的重搜/翻页反证 | 两组保留按钮/左列实例及命名焦点 | 两组保留按钮/左列实例及命名焦点 |
+
+**原生也出现关闭回焦回归**：实验包宽屏从 detail-back 用 Enter 或 Escape 关闭，均落 NshView，再 Enter 仍未重开详情；从 search-submit 按 Escape 则留在搜索按钮，不再回来源行。源码仍通过来源行 `onLayout` 消费 returnFocus，现象与不再重建左列后的回调依赖一致，但本轮未插桩证明每个 layout/焦点调用的具体顺序，不将该解释写成已确认内部根因。
+
+同一个实验 APK 手机档抽查通过：普通列表及全局搜索 Enter 返回、重开、Escape 返回同名来源项，连续两次 Escape 先关详情保留搜索、再关搜索回 global-open。仅作本轮抽查，不抵扣宽屏失败或完整键盘/读屏验收。目视核对 `experiment-query-after.png` 的搜索焦点环、`wide-return-escape-closed.png` 的关闭状态；焦点身份与实例保留以树/层级为准。
+
+证据 `~/k090-logs/k108-wide-tsx/` 保留实验 patch、已撤专用测试副本、红测/实验失败/最终目录门禁、六组及四组反证原始采样、手机往返、APK、原配置、恢复与 SHA256SUMS。因空间仅清理两份旧的可重建测试宿主缓存（`target/debug/build/nsh-app-keex-nsh-slice-test/{d243c08cbb609c32,dbc56f0c1cd04028}`），未删固定 CLI 或两个软链接。测后恢复测试前原 APK 并比对 SHA-256，IME/子类型/启用列表、TalkBack 绑定/触摸探索、字号、手机尺寸/密度与夜间模式均复核通过；未留下实验包。
+
+## 14. iOS/macOS 补测归档（main 9f149d9）
+
+本节完整读取并归档 macOS 子会话报告 `~/k090-logs/k108-ios-escape/macos-session-report.md` 及精确计数补充 `~/k090-logs/k108-ios-escape/macos-skip-counts.md` 的结论，不是在本 Linux 会话重跑 Apple 测试。原报告附 headless.log、ios-full.log、ios-full2.log、macos-full.log、main-tab.log 五份完整日志的附件地址，计数补充另附 main/base GlobalSearch 日志地址；本节依据两份报告，未独立下载核对附件。**全部为 iOS 模拟器或 macOS 本机虚拟机结果，不代表真机或 iPad 验收。** K108 仍 DOING。
+
+### 环境与命令
+
+源码 main `9f149d9`；iPhone 17 模拟器、iOS 26.5，UDID `EDD9B083-63F1-44E6-9A7B-0A6964CC2561`；Xcode 26.6（17F113）；NSH 0.6.1（固定 `2f51d86`）、rustc 1.100.0；宿主为 macOS 虚拟机。报告记录磁盘曾两次报 `No space left on device`，清理 NSH target 内可重建旧缓存并清空一台闲置模拟器数据后重跑；不据此推定偶发测试失败的原因。
+
+在 `~/repos/xeek` 运行，先设：
+
+```sh
+export RUSTUP_TOOLCHAIN=stable-aarch64-apple-darwin
+export CARGO_TARGET_DIR=$HOME/nsh-k090/target
+export CARGO_INCREMENTAL=0
+~/nsh-k090/target/debug/nsh test "$PWD/tests/nsh_candidate" --target ios --device EDD9B083-63F1-44E6-9A7B-0A6964CC2561
+~/nsh-k090/target/debug/nsh test "$PWD/tests/nsh_candidate/GlobalSearch.test.tsx" --target ios --device EDD9B083-63F1-44E6-9A7B-0A6964CC2561
+~/nsh-k090/target/debug/nsh test "$PWD/tests/nsh_candidate/Detail.test.tsx" --target ios --device EDD9B083-63F1-44E6-9A7B-0A6964CC2561
+~/nsh-k090/target/debug/nsh test "$PWD/tests/nsh_candidate"
+~/nsh-k090/target/debug/nsh test "$PWD/tests/nsh_candidate" --target macos --foreground
+```
+
+### 通过数与目标用例收口
+
+| 运行 | 运行器通过数 / 总数 | NSH_SKIP 次数 | NSH_FALLBACK 次数（涉及用例数） | 扣除跳过后实跑通过 | 点按结果与 Escape 返回 |
+| --- | --- | --- | --- | --- | --- |
+| headless 全目录 | 87/87 | 0 | 0（0 项） | 87（TSX 58） | 通过，7.3s |
+| iOS 全目录第 1 次 | 40/58，18 失败 | 15 | 16（12 项） | 25 | 通过，11.1s |
+| iOS 全目录第 2 次 | 49/58，9 失败 | 15 | 16（12 项） | 34 | 通过，9.2s |
+| iOS 单跑 GlobalSearch.test.tsx | 7/7 | 1 | 0（0 项） | 6 | 通过 |
+| macOS 全目录 | 57/58，1 失败 | 1（Lifecycle inactive） | 0（0 项） | 56 | 通过，4.3s |
+
+沿用 [K091 Apple §10](K091_APPLE.md#10-2026-12-07-ios-剩余-4-条失败排查与测试侧修正) 的折算口径：跳过均被运行器计入通过，实跑通过数为 passed 减 NSH_SKIP；headless 无任何标记。87 与 58 相差的 29 项是仅 headless 执行的 Rust 测试，其余 58 项是 TSX。计数补充按标记后紧接的用例结果归属，NSH_FALLBACK 是事件次数，不是额外跳过数。
+
+两轮 iOS 全目录各跳过同样 15 项：App 断点 4、GlobalSearch 宽屏键盘 1、Lifecycle inactive 1、ReminderPreview 4、TemplateForm 4、UnlockState 宽屏 1。各有 16 次回退，涉及 12 项且均通过（App 1、Lifecycle 7、ReminderPreview 1、Scale 1、UnlockState 1、Vault 1；Lifecycle 的确定性屏障用例回退 5 次）。**这 12 项改用设备全屏尺寸执行，不是测试要求的尺寸，不能算要求尺寸下的布局覆盖。** DetailEscape/DetailFocus 共 7 项 open 失败计入失败数，没有跳过标记，不算在 15 项跳过里。
+
+GlobalSearch 宽屏用例「全局搜索回车提交与键盘打开、Escape 返回」**仅在 iOS 跳过，三轮 iOS（两次全目录、一次单文件）均跳过**，0ms 并计入通过；它在 headless 实跑通过（6.3s），在 macOS 也实跑通过（4.3s）。macOS 唯一跳过的是 Lifecycle「非活动后台唤醒均撤销 Rust 权限且恢复不复活」，不是 GlobalSearch。该 Lifecycle 用例虽在 iOS/macOS 耗时约 7s/2.6s，但仅执行解锁和读取，在第一个 inactive 事件即返回，inactive/background/wake 三个事件断言均未执行，故按整项跳过计。
+
+目标用例验证：点按搜索结果后直接按第一次 Escape 仅关详情，搜索框保留且查询仍是“登录 Login”；第二次 Escape 关闭搜索。#21 恢复直接 Escape 后留下的 iOS 未验项据此按**模拟器已验**收口，macOS 本机虚拟机也通过；不据此称 iOS/macOS 全目录通过，不把跳过或全屏回退当作原要求覆盖。
+
+### 失败分类与仍开放项
+
+- **iOS 两轮稳定失败 9 项，其中 K108 新增的 7 项实际未执行，登记为 K108 Apple 目标测试不可移植开放项**：DetailEscape 3 项、DetailFocus 4 项均在 open 阶段（0ms）失败，报 `open("./App.tsx"): \`width\` is unsupported on --target ios` 或 `open("./DetailEscapeApp.tsx"): \`platform\` is unsupported on --target ios`。不能写成 Escape/回焦行为已在 iOS 测过或已失败；需后续调整测试夹具/目标参数，本次不改测试代码。
+- 另 2 项 Detail 稳定失败：宽屏切换条目报 `a simulator's screen keeps its device's size`；空标题详情报 `the test did not end in 30 s`，30 秒内只翻到第 24 条。该文件在 main 与 `83ff468` 上单跑均为同样两项失败（5/7），原报告据此判定不是 #21 引入；不归作 K108 新增的上述 7 项。
+- **第 1 轮额外偶发失败 9 项，原因未定**：Detail 5、EditorTarget 1、GlobalSearch 3，第 2 轮及单跑通过。原报告摘录为 `GlobalSearch.test.tsx:38:45 expected false to be true`、`no pressable view matches \`id:detail-read-UserName\``、`\`text:审计 详情屏障已到达\` showing never happened in 5000 ms`。未稳定复现，不推定为本次代码或磁盘问题。
+- **macOS DetailEscape 首项仍开放**：「详情 Escape 在焦点位于详情外时仍关闭详情」在 `DetailEscape.test.tsx:25:23` 失败，初态应为“焦点：详情外”，实际为“焦点：其他”。第一次按 Escape 前测试就停止，Escape 行为没有被测到；不能归类为 Escape 路由失败或通过。
+- **硬件 Tab 写入搜索框仍开放**：当前 main 的 iOS 模拟器仍可复现。临时测试（跑后已删）解锁、全局搜索“登录 Login”并回车，结果出现后按三次 Tab，查询变为 `"登录 Login\t\t\t"`；`83ff468` 结果相同。仅模拟器驱动注入路径有证据，真机及 iPad 硬件键盘未验，不因目标 Escape 用例收口而关闭该项。
+
+以上补测不抵扣 Android 宽屏实验撤回、IME K109、读屏瞬态 K110 或完整跨平台键盘矩阵的未闭环项。本次归档不改代码、不改固定 NSH、不在本机执行 Apple 测试。
