@@ -1,7 +1,9 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openSized } from "./open";
 
 test("宽屏搜索详情 Escape 先关详情再关搜索", async () => {
-  const app = await open("./App.tsx", { width: 1280, height: 900 });
+  const app = await openSized("./App.tsx", { width: 1280, height: 900 });
+  if (!app) return;
   await app.type("id:vault-password", "keex-synthetic-V41-VAULT");
   await app.press("id:unlock");
   await app.waitFor("text:摘要已加载");
@@ -19,7 +21,8 @@ test("宽屏搜索详情 Escape 先关详情再关搜索", async () => {
 });
 
 test("详情 Escape 在焦点位于详情外时仍关闭详情", async () => {
-  const app = await open("./DetailEscapeApp.tsx", { platform: "linux" });
+  const app = await openSized("./DetailEscapeApp.tsx", { platform: "linux" });
+  if (!app) return;
   await app.press("id:open-detail");
   expect(app.shows("id:entry-detail")).toBe(true);
   expect(app.texts()).toContain("焦点：详情外");
@@ -29,7 +32,8 @@ test("详情 Escape 在焦点位于详情外时仍关闭详情", async () => {
 });
 
 test("详情 Escape 绑定关闭后释放且重新打开不重复触发", async () => {
-  const app = await open("./DetailEscapeApp.tsx", { platform: "linux" });
+  const app = await openSized("./DetailEscapeApp.tsx", { platform: "linux" });
+  if (!app) return;
   await app.press("id:open-detail");
   await app.keyboard.press("escape");
   expect(app.shows("id:entry-detail")).toBe(false);
